@@ -21,6 +21,8 @@ import {
   DEFAULT_PLASTER_PARAMS_METRIC,
   DEFAULT_TILE_PARAMS,
   DEFAULT_TILE_PARAMS_METRIC,
+  DEFAULT_PAINT_PARAMS,
+  DEFAULT_PAINT_PARAMS_METRIC,
   readAdjustments,
   readWorkParams,
   type PriceMap,
@@ -32,6 +34,7 @@ import { WALL_IDS, type WallId } from "../../core/geometry";
 import { BackBar, Button, ConfirmDialog, CountField, NumField, SaveStatusBadge, TextField, Toggle, type SaveStatus } from "../components";
 import { PlasterEditor } from "./plaster-editor";
 import { TileEditor } from "./tile-editor";
+import { PaintEditor } from "./paint-editor";
 import { type WorkDraft } from "./work-form-shared";
 
 export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: string }) {
@@ -158,7 +161,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
     );
   }
 
-  function addWork(kind: "PL" | "TI"): void {
+  function addWork(kind: "PL" | "TI" | "PA"): void {
     const work: WorkDraft = {
       workUuid: uuid(),
       calculator: kind,
@@ -167,9 +170,13 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
           ? metric
             ? { ...DEFAULT_PLASTER_PARAMS_METRIC }
             : { ...DEFAULT_PLASTER_PARAMS }
-          : metric
-            ? structuredClone(DEFAULT_TILE_PARAMS_METRIC)
-            : structuredClone(DEFAULT_TILE_PARAMS),
+          : kind === "TI"
+            ? metric
+              ? structuredClone(DEFAULT_TILE_PARAMS_METRIC)
+              : structuredClone(DEFAULT_TILE_PARAMS)
+            : metric
+              ? structuredClone(DEFAULT_PAINT_PARAMS_METRIC)
+              : structuredClone(DEFAULT_PAINT_PARAMS),
       adjustments: readAdjustments({}),
       manualEdits: [],
     };
@@ -361,6 +368,9 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
           <Button kind="secondary" onClick={() => addWork("TI")}>
             {t("work.addTile")}
           </Button>
+          <Button kind="secondary" onClick={() => addWork("PA")}>
+            {t("work.addPaint")}
+          </Button>
         </div>
       </section>
 
@@ -404,7 +414,12 @@ function WorkEditor({
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(work.params.kind === "PL");
-  const title = work.params.kind === "PL" ? t("work.plaster") : t("work.tile");
+  const title =
+    work.params.kind === "PL"
+      ? t("work.plaster")
+      : work.params.kind === "TI"
+        ? t("work.tile")
+        : t("work.paint");
   return (
     <article className="card">
       <button type="button" className="card-header" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -412,7 +427,13 @@ function WorkEditor({
       </button>
       {open && (
         <div>
-          {work.params.kind === "PL" ? <PlasterEditor params={work.params} onParams={onParams} /> : <TileEditor params={work.params} onParams={onParams} />}
+          {work.params.kind === "PL" ? (
+            <PlasterEditor params={work.params} onParams={onParams} />
+          ) : work.params.kind === "TI" ? (
+            <TileEditor params={work.params} onParams={onParams} />
+          ) : (
+            <PaintEditor params={work.params} onParams={onParams} />
+          )}
           <div className="row-actions">
             <Button kind="danger" onClick={onRemove}>
               {t("common.remove")}

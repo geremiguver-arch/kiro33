@@ -375,7 +375,7 @@ export async function duplicateProject(projectUuid: string, name: string): Promi
 export interface RoomWorkDraft {
   room: RoomRecord;
   /** Works of this room with their recalculated snapshot (F-12). */
-  works: readonly { params: Record<string, unknown>; manualEdits: ManualEditData[]; calculator: "PL" | "TI"; resultJson: string | null }[];
+  works: readonly { params: Record<string, unknown>; manualEdits: ManualEditData[]; calculator: "PL" | "TI" | "PA"; resultJson: string | null }[];
 }
 
 /**

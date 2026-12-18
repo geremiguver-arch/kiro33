@@ -13,9 +13,16 @@ import {
   summarizeEstimate,
 } from "../../core/calc";
 import { calculateTile, type TileInput, type TileSurfaceInput } from "../../core/tile";
+import {
+  calculatePaint,
+  paintAreaM2,
+  type PaintCoatInput,
+  type PaintInput,
+  type PuttyInput,
+} from "../../core/paint";
 import { computeRoomGeometry, type OpeningGroupInput, type RoomGeometry, type WallId } from "../../core/geometry";
 import { type Rat, div, fromInt, mul, ZERO } from "../../core/rational";
-import { RAT_FACTORS, lengthToM, massToKg, ratePerAreaToKgPerM2, areaToM2 } from "../../core/units";
+import { RAT_FACTORS, lengthToM, liquidToL, massToKg, ratePerAreaToKgPerM2, areaToM2 } from "../../core/units";
 import { TAX_NONE, type TaxSpec } from "../../core/tax";
 import type { ManualEditData, OpeningGroupData, RoomRecord } from "../../data/db";
 import type { UnitSystem } from "../../data/regions";
@@ -32,6 +39,9 @@ import {
   type MetricPlasterParams,
   type MetricTileParams,
   type MetricTileSurfaceParams,
+  type ImperialPaintParams,
+  type MetricPaintParams,
+  type PaintParams,
   type PlasterParams,
   type TileParams,
   type WorkParams,
@@ -318,6 +328,113 @@ function optRat(minor: number | null): Rat | null {
   return minor !== null && minor >= 0 ? fromInt(minor) : null;
 }
 
+// ---------------------------------------------------------------------------
+// Paint (PA, TZ §5.4) + optional putty stage (SH §5.7)
+// ---------------------------------------------------------------------------
+
+/** Paintable area: GEO-03 walls net + ceiling of the enabled surfaces —
+ * the opening deductions are never recomputed here (GEO-03). */
+function paintSurfaceArea(room: RoomRecord, params: PaintParams, unitSystem: UnitSystem): Rat {
+  const geometry = computeRoomSummary(room, unitSystem);
+  return paintAreaM2(
+    params.wallsEnabled ? geometry.wallNetM2 : null,
+    params.ceilingEnabled ? geometry.ceilingM2 : null,
+  );
+}
+
+function buildImperialPaintInput(room: RoomRecord, params: ImperialPaintParams, prices: PriceMap): PaintInput {
+  const area = paintSurfaceArea(room, params, "imperial");
+  const galPer100Ft2ToLPerM2 = (rate: Rat): Rat => div(mul(rate, RAT_FACTORS.usGalToL), mul(fromInt(100n), RAT_FACTORS.ft2ToM2));
+  const ft2PerGalToM2PerL = (coverage: Rat): Rat => div(mul(coverage, RAT_FACTORS.ft2ToM2), RAT_FACTORS.usGalToL);
+  const packGalToL = (raw: string): Rat => liquidToL(rat(raw), "usGal").si;
+  const laborRate = (minor: number | null): Rat | null =>
+    minor !== null ? minorPerSqftToMinorPerM2(minor) : null;
+
+  const paint: PaintCoatInput = {
+    enabled: true,
+    areaM2: area,
+    coats: params.paintCoats,
+    rateMode: params.paintRateMode,
+    coverageM2PerL:
+      params.paintRateMode === "COVERAGE" ? ft2PerGalToM2PerL(rat(params.paintCoverageFt2PerGal)) : null,
+    lPerM2: params.paintRateMode === "CONSUMPTION" ? galPer100Ft2ToLPerM2(rat(params.paintGalPer100Ft2)) : null,
+    packL: packGalToL(params.paintPackGal),
+    packPriceMinor: priceOf(prices, "paint-pack"),
+    reservePct: rat(params.paintReservePct),
+    laborRatePerM2Minor: laborRate(params.paintLaborRatePerSqftMinor),
+  };
+  const primer: PaintCoatInput = {
+    enabled: params.primerEnabled,
+    areaM2: area,
+    coats: params.primerLayers,
+    rateMode: "CONSUMPTION",
+    coverageM2PerL: null,
+    lPerM2: galPer100Ft2ToLPerM2(rat(params.primerGalPer100Ft2)),
+    packL: packGalToL(params.primerPackGal),
+    packPriceMinor: priceOf(prices, "primer-pack"),
+    reservePct: rat(params.primerReservePct),
+    laborRatePerM2Minor: laborRate(params.primerLaborRatePerSqftMinor),
+  };
+  const putty: PuttyInput = {
+    enabled: params.puttyEnabled,
+    areaM2: area,
+    layers: params.puttyLayers,
+    rateKgPerM2: ratePerAreaToKgPerM2(rat(params.puttyRateLbPerFt2), "lb", "ft2").si,
+    bagKg: massToKg(rat(params.puttyBagLb), "lb").si,
+    bagPriceMinor: priceOf(prices, "putty-bag"),
+    reservePct: rat(params.puttyReservePct),
+    laborRatePerM2Minor: laborRate(params.puttyLaborRatePerSqftMinor),
+  };
+  return { primer, paint, putty };
+}
+
+function buildMetricPaintInput(room: RoomRecord, params: MetricPaintParams, prices: PriceMap): PaintInput {
+  const area = paintSurfaceArea(room, params, "metric");
+  const laborRate = (minor: number | null): Rat | null => (minor !== null ? fromInt(minor) : null);
+
+  const paint: PaintCoatInput = {
+    enabled: true,
+    areaM2: area,
+    coats: params.paintCoats,
+    rateMode: params.paintRateMode,
+    coverageM2PerL: params.paintRateMode === "COVERAGE" ? rat(params.paintCoverageM2PerL) : null,
+    lPerM2: params.paintRateMode === "CONSUMPTION" ? rat(params.paintLPerM2) : null,
+    packL: rat(params.paintPackL),
+    packPriceMinor: priceOf(prices, "paint-pack"),
+    reservePct: rat(params.paintReservePct),
+    laborRatePerM2Minor: laborRate(params.paintLaborRatePerM2Minor),
+  };
+  const primer: PaintCoatInput = {
+    enabled: params.primerEnabled,
+    areaM2: area,
+    coats: params.primerLayers,
+    rateMode: "CONSUMPTION",
+    coverageM2PerL: null,
+    lPerM2: rat(params.primerLPerM2),
+    packL: rat(params.primerPackL),
+    packPriceMinor: priceOf(prices, "primer-pack"),
+    reservePct: rat(params.primerReservePct),
+    laborRatePerM2Minor: laborRate(params.primerLaborRatePerM2Minor),
+  };
+  const putty: PuttyInput = {
+    enabled: params.puttyEnabled,
+    areaM2: area,
+    layers: params.puttyLayers,
+    rateKgPerM2: rat(params.puttyRateKgPerM2),
+    bagKg: rat(params.puttyBagKg),
+    bagPriceMinor: priceOf(prices, "putty-bag"),
+    reservePct: rat(params.puttyReservePct),
+    laborRatePerM2Minor: laborRate(params.puttyLaborRatePerM2Minor),
+  };
+  return { primer, paint, putty };
+}
+
+function buildPaintInput(room: RoomRecord, params: PaintParams, prices: PriceMap): PaintInput {
+  return params.unitSystem === "metric"
+    ? buildMetricPaintInput(room, params, prices)
+    : buildImperialPaintInput(room, params, prices);
+}
+
 /** Full effective estimate for a work: geometry + base lines + manual edits (F-11). */
 export interface WorkEstimate {
   readonly geometry: RoomGeometry;
@@ -338,7 +455,9 @@ export function computeWorkEstimate(
   const base: CalcResult =
     params.kind === "PL"
       ? calculatePlaster(buildPlasterInput(room, params, prices))
-      : calculateTile(buildTileInput(room, params, prices));
+      : params.kind === "TI"
+        ? calculateTile(buildTileInput(room, params, prices))
+        : calculatePaint(buildPaintInput(room, params, prices));
   const effective = applyManualEdits(base.lines, manualEdits);
   const summary = summarizeEstimate(effective, {
     uplift: { mode: adjustments.upliftMode, percent: rat(adjustments.upliftPct) },

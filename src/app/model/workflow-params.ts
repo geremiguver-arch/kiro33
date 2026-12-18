@@ -251,7 +251,88 @@ export interface MetricTileParams {
 
 export type TileParams = ImperialTileParams | MetricTileParams;
 
-export type WorkParams = PlasterParams | TileParams;
+/**
+ * Paint rate mode (TZ §5.4): COVERAGE — surface per volume (ft²/gal, m²/L,
+ * litres = A×coats/coverage); CONSUMPTION — volume per surface (gal/100 ft²,
+ * L/m², litres = A×coats×rate). Only the selected mode applies.
+ */
+export type PaintRateModeParams = "COVERAGE" | "CONSUMPTION";
+
+export interface ImperialPaintParams {
+  kind: "PA";
+  unitSystem: "imperial";
+  wallsEnabled: boolean;
+  ceilingEnabled: boolean;
+  /** Integer 0..30; 0 = paint off (primer-only job). */
+  paintCoats: number;
+  paintRateMode: PaintRateModeParams;
+  /** COVERAGE mode: sq ft per US gal per coat. */
+  paintCoverageFt2PerGal: string;
+  /** CONSUMPTION mode: gal per 100 ft² per coat. */
+  paintGalPer100Ft2: string;
+  /** Can size, US gal. */
+  paintPackGal: string;
+  /** Field 0..100; default 0 (TZ §5.4). */
+  paintReservePct: string;
+  /** Labor rate per sq ft per finished cycle; null = not priced (no line). */
+  paintLaborRatePerSqftMinor: number | null;
+  primerEnabled: boolean;
+  /** Primer rate, gal per 100 ft² per layer. */
+  primerGalPer100Ft2: string;
+  primerLayers: number;
+  /** Primer package size, US gal. */
+  primerPackGal: string;
+  /** Field 0..100; default 0 (TZ §5.4). */
+  primerReservePct: string;
+  primerLaborRatePerSqftMinor: number | null;
+  puttyEnabled: boolean;
+  /** Putty rate, lb per ft² per layer. */
+  puttyRateLbPerFt2: string;
+  puttyLayers: number;
+  puttyBagLb: string;
+  puttyReservePct: string;
+  puttyLaborRatePerSqftMinor: number | null;
+}
+
+export interface MetricPaintParams {
+  kind: "PA";
+  unitSystem: "metric";
+  wallsEnabled: boolean;
+  ceilingEnabled: boolean;
+  /** Integer 0..30; 0 = paint off (primer-only job). */
+  paintCoats: number;
+  paintRateMode: PaintRateModeParams;
+  /** COVERAGE mode: m² per L per coat. */
+  paintCoverageM2PerL: string;
+  /** CONSUMPTION mode: L per m² per coat. */
+  paintLPerM2: string;
+  /** Can size, L. */
+  paintPackL: string;
+  /** Field 0..100; default 0 (TZ §5.4). */
+  paintReservePct: string;
+  /** Labor rate per m² per finished cycle; null = not priced (no line). */
+  paintLaborRatePerM2Minor: number | null;
+  primerEnabled: boolean;
+  /** Primer rate, L per m² per layer. */
+  primerLPerM2: string;
+  primerLayers: number;
+  /** Primer package size, L. */
+  primerPackL: string;
+  /** Field 0..100; default 0 (TZ §5.4). */
+  primerReservePct: string;
+  primerLaborRatePerM2Minor: number | null;
+  puttyEnabled: boolean;
+  /** Putty rate, kg per m² per layer. */
+  puttyRateKgPerM2: string;
+  puttyLayers: number;
+  puttyBagKg: string;
+  puttyReservePct: string;
+  puttyLaborRatePerM2Minor: number | null;
+}
+
+export type PaintParams = ImperialPaintParams | MetricPaintParams;
+
+export type WorkParams = PlasterParams | TileParams | PaintParams;
 
 export const DEFAULT_PLASTER_PARAMS: ImperialPlasterParams = {
   kind: "PL",
@@ -365,6 +446,68 @@ export const DEFAULT_TILE_PARAMS_METRIC: MetricTileParams = {
   extras: { holesCount: 0, holesPriceMinor: null, cornersCount: 0, cornersPriceMinor: null, cutsCount: 0, cutsPriceMinor: null },
 };
 
+/**
+ * US paint defaults: 2 coats at 350 sq ft/US gal per coat (PA-T03-US rate
+ * shape), 1 US gal can; primer at ≈300 sq ft/gal → 0.33 gal/100 ft² per layer.
+ * Demo consumption values — starting configurations to verify against
+ * manufacturer datasheets, never building norms.
+ */
+export const DEFAULT_PAINT_PARAMS: ImperialPaintParams = {
+  kind: "PA",
+  unitSystem: "imperial",
+  wallsEnabled: true,
+  ceilingEnabled: false,
+  paintCoats: 2,
+  paintRateMode: "COVERAGE",
+  paintCoverageFt2PerGal: "350",
+  paintGalPer100Ft2: "0.57",
+  paintPackGal: "1",
+  paintReservePct: "0",
+  paintLaborRatePerSqftMinor: 125,
+  primerEnabled: false,
+  primerGalPer100Ft2: "0.33",
+  primerLayers: 1,
+  primerPackGal: "1",
+  primerReservePct: "0",
+  primerLaborRatePerSqftMinor: null,
+  puttyEnabled: false,
+  puttyRateLbPerFt2: "0.25",
+  puttyLayers: 1,
+  puttyBagLb: "44",
+  puttyReservePct: "0",
+  puttyLaborRatePerSqftMinor: null,
+};
+
+/** Metric paint defaults: 0.1 L/m² per coat (PA-T01 rate shape), 5 L can;
+ * putty 1.2 kg/m² per layer in 20 kg bags (SH-T01 rate shape). Demo
+ * consumption values — starting configurations to verify against
+ * manufacturer datasheets, never building norms. */
+export const DEFAULT_PAINT_PARAMS_METRIC: MetricPaintParams = {
+  kind: "PA",
+  unitSystem: "metric",
+  wallsEnabled: true,
+  ceilingEnabled: false,
+  paintCoats: 2,
+  paintRateMode: "CONSUMPTION",
+  paintCoverageM2PerL: "10",
+  paintLPerM2: "0.1",
+  paintPackL: "5",
+  paintReservePct: "0",
+  paintLaborRatePerM2Minor: null,
+  primerEnabled: false,
+  primerLPerM2: "0.12",
+  primerLayers: 1,
+  primerPackL: "3",
+  primerReservePct: "0",
+  primerLaborRatePerM2Minor: null,
+  puttyEnabled: false,
+  puttyRateKgPerM2: "1.2",
+  puttyLayers: 1,
+  puttyBagKg: "20",
+  puttyReservePct: "0",
+  puttyLaborRatePerM2Minor: null,
+};
+
 const DEFAULT_ADJUSTMENTS: AdjustmentsParams = {
   upliftMode: "NONE",
   upliftPct: "0",
@@ -392,7 +535,74 @@ export function unitSystemOfRaw(raw: Record<string, unknown>): UnitSystem {
 /** Safe re-typing of the JSON record payload; unknown fields fall back to defaults. */
 export function readWorkParams(raw: Record<string, unknown>, unitSystem: UnitSystem = "imperial"): WorkParams {
   if (raw["kind"] === "TI") return readTileParams(raw, unitSystem);
+  if (raw["kind"] === "PA") return readPaintParams(raw, unitSystem);
   return readPlasterParams(raw, unitSystem);
+}
+
+export function readPaintParams(raw: Record<string, unknown>, unitSystem: UnitSystem = "imperial"): PaintParams {
+  return unitSystem === "metric" ? readMetricPaintParams(raw) : readImperialPaintParams(raw);
+}
+
+function paintRateMode(raw: Record<string, unknown>, fallback: PaintRateModeParams): PaintRateModeParams {
+  return raw["paintRateMode"] === "CONSUMPTION" ? "CONSUMPTION" : raw["paintRateMode"] === "COVERAGE" ? "COVERAGE" : fallback;
+}
+
+function readImperialPaintParams(raw: Record<string, unknown>): ImperialPaintParams {
+  const d = DEFAULT_PAINT_PARAMS;
+  return {
+    kind: "PA",
+    unitSystem: "imperial",
+    wallsEnabled: raw["wallsEnabled"] !== false,
+    ceilingEnabled: raw["ceilingEnabled"] === true,
+    paintCoats: Math.min(30, Math.max(0, Math.trunc(num(raw["paintCoats"], d.paintCoats)))),
+    paintRateMode: paintRateMode(raw, d.paintRateMode),
+    paintCoverageFt2PerGal: str(raw["paintCoverageFt2PerGal"], d.paintCoverageFt2PerGal),
+    paintGalPer100Ft2: str(raw["paintGalPer100Ft2"], d.paintGalPer100Ft2),
+    paintPackGal: str(raw["paintPackGal"], d.paintPackGal),
+    paintReservePct: str(raw["paintReservePct"], d.paintReservePct),
+    paintLaborRatePerSqftMinor: optMinor(raw["paintLaborRatePerSqftMinor"]),
+    primerEnabled: raw["primerEnabled"] === true,
+    primerGalPer100Ft2: str(raw["primerGalPer100Ft2"], d.primerGalPer100Ft2),
+    primerLayers: Math.min(30, Math.max(0, Math.trunc(num(raw["primerLayers"], d.primerLayers)))),
+    primerPackGal: str(raw["primerPackGal"], d.primerPackGal),
+    primerReservePct: str(raw["primerReservePct"], d.primerReservePct),
+    primerLaborRatePerSqftMinor: optMinor(raw["primerLaborRatePerSqftMinor"]),
+    puttyEnabled: raw["puttyEnabled"] === true,
+    puttyRateLbPerFt2: str(raw["puttyRateLbPerFt2"], d.puttyRateLbPerFt2),
+    puttyLayers: Math.min(30, Math.max(0, Math.trunc(num(raw["puttyLayers"], d.puttyLayers)))),
+    puttyBagLb: str(raw["puttyBagLb"], d.puttyBagLb),
+    puttyReservePct: str(raw["puttyReservePct"], d.puttyReservePct),
+    puttyLaborRatePerSqftMinor: optMinor(raw["puttyLaborRatePerSqftMinor"]),
+  };
+}
+
+function readMetricPaintParams(raw: Record<string, unknown>): MetricPaintParams {
+  const d = DEFAULT_PAINT_PARAMS_METRIC;
+  return {
+    kind: "PA",
+    unitSystem: "metric",
+    wallsEnabled: raw["wallsEnabled"] !== false,
+    ceilingEnabled: raw["ceilingEnabled"] === true,
+    paintCoats: Math.min(30, Math.max(0, Math.trunc(num(raw["paintCoats"], d.paintCoats)))),
+    paintRateMode: paintRateMode(raw, d.paintRateMode),
+    paintCoverageM2PerL: str(raw["paintCoverageM2PerL"], d.paintCoverageM2PerL),
+    paintLPerM2: str(raw["paintLPerM2"], d.paintLPerM2),
+    paintPackL: str(raw["paintPackL"], d.paintPackL),
+    paintReservePct: str(raw["paintReservePct"], d.paintReservePct),
+    paintLaborRatePerM2Minor: optMinor(raw["paintLaborRatePerM2Minor"]),
+    primerEnabled: raw["primerEnabled"] === true,
+    primerLPerM2: str(raw["primerLPerM2"], d.primerLPerM2),
+    primerLayers: Math.min(30, Math.max(0, Math.trunc(num(raw["primerLayers"], d.primerLayers)))),
+    primerPackL: str(raw["primerPackL"], d.primerPackL),
+    primerReservePct: str(raw["primerReservePct"], d.primerReservePct),
+    primerLaborRatePerM2Minor: optMinor(raw["primerLaborRatePerM2Minor"]),
+    puttyEnabled: raw["puttyEnabled"] === true,
+    puttyRateKgPerM2: str(raw["puttyRateKgPerM2"], d.puttyRateKgPerM2),
+    puttyLayers: Math.min(30, Math.max(0, Math.trunc(num(raw["puttyLayers"], d.puttyLayers)))),
+    puttyBagKg: str(raw["puttyBagKg"], d.puttyBagKg),
+    puttyReservePct: str(raw["puttyReservePct"], d.puttyReservePct),
+    puttyLaborRatePerM2Minor: optMinor(raw["puttyLaborRatePerM2Minor"]),
+  };
 }
 
 export function readPlasterParams(raw: Record<string, unknown>, unitSystem: UnitSystem = "imperial"): PlasterParams {

@@ -47,8 +47,9 @@ export function projectLabeler(project: ProjectRecord): PdfLabeler {
   };
 }
 
-function workTitle(kind: "PL" | "TI", roomName: string): string {
-  return `${t(kind === "PL" ? "work.plaster" : "work.tile")} — ${roomName}`;
+function workTitle(kind: "PL" | "TI" | "PA", roomName: string): string {
+  const titleKey = kind === "PL" ? "work.plaster" : kind === "TI" ? "work.tile" : "work.paint";
+  return `${t(titleKey)} — ${roomName}`;
 }
 
 /**

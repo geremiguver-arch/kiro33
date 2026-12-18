@@ -10,7 +10,7 @@ import { parseMoneyMinor } from "../model/workflow";
 
 export interface WorkDraft {
   workUuid: string;
-  calculator: "PL" | "TI";
+  calculator: "PL" | "TI" | "PA";
   params: WorkParams;
   adjustments: AdjustmentsParams;
   manualEdits: ManualEditData[];

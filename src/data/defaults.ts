@@ -61,6 +61,10 @@ export const DEFAULT_PRICE_LIST: readonly PriceItemDefault[] = [
   { id: "tile-wall-box", priceMinor: 2400 },
   { id: "glue-bag", priceMinor: 1650 },
   { id: "grout-pack", priceMinor: 1200 },
+  // Paint calculator (PA, v4 stage 3): demo prices per the PA-T03-US rate
+  // shape (paint $38.50/US gal, putty bag demo-priced). Demo values, never norms.
+  { id: "paint-pack", priceMinor: 3850 },
+  { id: "putty-bag", priceMinor: 1400 },
 ];
 
 /** Demo consumption for the US-01 scenario: 8 lb/(sq ft·in) — a test norm, not a standard. */
