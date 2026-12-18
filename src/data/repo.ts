@@ -8,6 +8,7 @@
 
 import { DEFAULT_PRICE_LIST } from "./defaults";
 import { db, type ManualEditData, type PriceItemRecord, type ProjectRecord, type RoomRecord, type WorkRecord } from "./db";
+import { REGION_REGISTRY_VERSION, regionProfile, type RegionId, type UiLocale } from "./regions";
 import type { PriceMap } from "../app/model/workflow";
 
 export function uuid(): string {
@@ -50,8 +51,14 @@ export async function savePriceMinor(id: string, priceMinor: number): Promise<vo
   });
 }
 
-export function newProject(name: string, address: string | null): ProjectRecord {
+export function newProject(
+  name: string,
+  address: string | null,
+  region: RegionId = "US",
+): ProjectRecord {
   const ts = nowIso();
+  // Regional snapshot copied from the registry at creation (REG-DATA, F-14).
+  const profile = regionProfile(region);
   return {
     uuid: uuid(),
     rev: 0,
@@ -60,16 +67,23 @@ export function newProject(name: string, address: string | null): ProjectRecord 
     clientName: null,
     createdAt: ts,
     updatedAt: ts,
-    region: "US",
-    currency: "USD",
-    unitSystem: "imperial",
-    formatLocale: "en-US",
+    region: profile.region,
+    currency: profile.currency,
+    unitSystem: profile.defaultUnitSystem,
+    formatLocale: profile.formatLocale,
     locale: "en-US",
+    taxType: profile.taxType,
+    taxMode: "NONE",
+    taxRatePct: null,
+    regionProfileVersion: REGION_REGISTRY_VERSION,
   };
 }
 
 export async function createProject(name: string, address: string | null): Promise<string> {
-  const record = newProject(name, address);
+  // The current settings region applies to NEW projects only (F-14):
+  // existing projects keep their regional snapshot.
+  const settings = await loadAppSettings();
+  const record = newProject(name, address, settings.region);
   await db.projects.put(record);
   return record.uuid;
 }
@@ -194,15 +208,44 @@ export async function loadProjectData(projectUuid: string): Promise<ProjectData 
 }
 
 // ---------------------------------------------------------------------------
-// Settings (contractor profile; the US region is fixed for the MVP)
+// Settings (contractor profile + app-level region/language, F-14)
 // ---------------------------------------------------------------------------
 
 export const PROFILE_KEY = "contractorProfile";
+export const APP_SETTINGS_KEY = "appSettings";
 
 export interface ContractorProfileData {
   name: string;
   phone: string;
   email: string;
+}
+
+/** App-level settings: the region for NEW projects and the UI language.
+ * Independent by design (REG-T-US): the language never sets the region. */
+export interface AppSettingsData {
+  region: RegionId;
+  uiLanguage: UiLocale;
+}
+
+const DEFAULT_APP_SETTINGS: AppSettingsData = { region: "US", uiLanguage: "en-US" };
+
+export async function loadAppSettings(): Promise<AppSettingsData> {
+  const record = await db.settings.get(APP_SETTINGS_KEY);
+  const value = record?.value;
+  if (value && typeof value === "object") {
+    const v = value as Record<string, unknown>;
+    const region = v["region"] === "UA" || v["region"] === "RU" || v["region"] === "PL" ? v["region"] : "US";
+    const uiLanguage: UiLocale =
+      v["uiLanguage"] === "es-US" || v["uiLanguage"] === "ru-RU" || v["uiLanguage"] === "pl-PL"
+        ? v["uiLanguage"]
+        : "en-US";
+    return { region, uiLanguage };
+  }
+  return DEFAULT_APP_SETTINGS;
+}
+
+export async function saveAppSettings(settings: AppSettingsData): Promise<void> {
+  await db.settings.put({ key: APP_SETTINGS_KEY, value: settings, updatedAt: nowIso() });
 }
 
 export async function loadProfile(): Promise<ContractorProfileData> {

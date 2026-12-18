@@ -9,12 +9,16 @@ import {
   estimateFromRecords,
   formatMinor,
   minorFromExactQty,
+  projectTaxSpec,
   qtyDisplayNoUnit,
   type PriceMap,
 } from "../app/model/workflow";
 import type { EffectiveLine } from "../app/model/workflow";
+import { formatProjectMoney } from "../app/model/format";
 import { parseSnapshot } from "../app/model/snapshot";
+import type { MinorUnit } from "../core/money";
 import type { ProjectRecord, RoomRecord, WorkRecord } from "../data/db";
+import type { TaxSpec } from "../core/tax";
 import type { PdfLabeler, PdfWorkInput } from "./estimatePdfData";
 
 export const PDF_LABELER: PdfLabeler = {
@@ -23,7 +27,25 @@ export const PDF_LABELER: PdfLabeler = {
   qty: (line) => qtyDisplayNoUnit(line),
   price: (line) => (line.unitPriceExact !== null ? formatMinor(minorFromExactQty(line.unitPriceExact)) : "—"),
   amount: (line) => (line.amountMinor !== null ? formatMinor(line.amountMinor) : "—"),
+  money: (value) => formatMinor(value),
 };
+
+/**
+ * Labeler over a project's regional snapshot: line prices/amounts render in
+ * the project currency and locale (F-14), not the US default.
+ */
+export function projectLabeler(project: ProjectRecord): PdfLabeler {
+  const money = (value: MinorUnit | null): string =>
+    formatProjectMoney(value, project.currency, project.formatLocale);
+  return {
+    line: PDF_LABELER.line,
+    group: PDF_LABELER.group,
+    qty: PDF_LABELER.qty,
+    price: (line) => (line.unitPriceExact !== null ? money(minorFromExactQty(line.unitPriceExact)) : "—"),
+    amount: (line) => (line.amountMinor !== null ? money(line.amountMinor) : "—"),
+    money,
+  };
+}
 
 function workTitle(kind: "PL" | "TI", roomName: string): string {
   return `${t(kind === "PL" ? "work.plaster" : "work.tile")} — ${roomName}`;
@@ -32,9 +54,14 @@ function workTitle(kind: "PL" | "TI", roomName: string): string {
 /**
  * PDF input for one work. Uses the stored result snapshot (F-12) so the
  * document reproduces what the screen last confirmed; recomputes only when
- * no snapshot exists yet.
+ * no snapshot exists yet — with the project's tax snapshot.
  */
-export function workPdfInput(room: RoomRecord, work: WorkRecord, prices: PriceMap): PdfWorkInput {
+export function workPdfInput(
+  room: RoomRecord,
+  work: WorkRecord,
+  prices: PriceMap,
+  tax: TaxSpec | null = null,
+): PdfWorkInput {
   const snapshot = work.resultJson !== null ? parseSnapshot(work.resultJson) : null;
   if (snapshot) {
     return {
@@ -45,7 +72,7 @@ export function workPdfInput(room: RoomRecord, work: WorkRecord, prices: PriceMa
       errors: snapshot.base.errors,
     };
   }
-  const estimate = estimateFromRecords(room, work.params, work.manualEdits, prices);
+  const estimate = estimateFromRecords(room, work.params, work.manualEdits, prices, tax ?? undefined);
   return {
     title: workTitle(work.calculator, room.name),
     effective: estimate.effective,
@@ -57,13 +84,15 @@ export function workPdfInput(room: RoomRecord, work: WorkRecord, prices: PriceMa
 
 /** All works of a project grouped by room in display order. */
 export function projectPdfRooms(
+  project: ProjectRecord,
   rooms: readonly RoomRecord[],
   works: readonly WorkRecord[],
   prices: PriceMap,
 ): { roomName: string; works: PdfWorkInput[] }[] {
+  const tax = projectTaxSpec(project);
   return rooms.map((room) => ({
     roomName: room.name,
-    works: works.filter((w) => w.roomUuids[0] === room.uuid).map((w) => workPdfInput(room, w, prices)),
+    works: works.filter((w) => w.roomUuids[0] === room.uuid).map((w) => workPdfInput(room, w, prices, tax)),
   }));
 }
 

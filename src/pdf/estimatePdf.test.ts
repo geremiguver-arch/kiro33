@@ -68,6 +68,9 @@ function buildData(rooms: { roomName: string; works: ReturnType<typeof workPdfIn
     rooms,
     labeler: PDF_LABELER,
     editedSuffix: "(edited)",
+    currency: "USD",
+    formatLocale: "en-US",
+    taxLabel: "Sales tax",
   };
   return buildEstimatePdfData(input);
 }

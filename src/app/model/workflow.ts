@@ -4,10 +4,13 @@
  * `computeWorkEstimate` output, and manual edits (F-11) transform core lines
  * into effective lines whose totals flow through the core summarizer.
  *
- * Unit policy (US/imperial market): room dims are entered in feet, openings
- * in inches, plaster thickness / beacon step in inches, rates in
- * lb/(sq ft·in) — every conversion goes through the exact factor table
- * (N-01); no decimal floats cross a money or dimension path.
+ * Unit policy (F-14, N-01): every physical value is stored in the project's
+ * display unit system and converted through the exact factor table only once,
+ * on the way to the SI core. Imperial projects store ft/in/lb params and
+ * dimensions (the US profile); metric projects store m/mm/kg directly. The
+ * unit system rides on the work params (copied from the project at creation),
+ * so a saved project always recomputes in its own system regardless of the
+ * current app settings.
  */
 
 import {
@@ -32,10 +35,24 @@ import {
   ZERO,
 } from "../../core/rational";
 import { RAT_FACTORS, lengthToM, massToKg, ratePerAreaToKgPerM2, areaToM2, parseUserNumber } from "../../core/units";
+import { TAX_NONE, type TaxSpec } from "../../core/tax";
 import type { MinorUnit } from "../../core/money";
-import type { ManualEditData, OpeningGroupData, RoomRecord } from "../../data/db";
+import type { ManualEditData, OpeningGroupData, ProjectRecord, RoomRecord } from "../../data/db";
+import type { UnitSystem } from "../../data/regions";
+import { formatMoneyMinor } from "./format";
 
 export type { WallId };
+
+/** Project tax snapshot → the engine spec (§6.2: the snapshot is authoritative). */
+export function projectTaxSpec(project: ProjectRecord): TaxSpec {
+  const rate = project.taxRatePct;
+  const parsed = rate !== null ? parseUserNumber(rate, 2) : null;
+  return {
+    type: project.taxType,
+    mode: project.taxMode,
+    ratePct: parsed !== null && parsed.ok ? parsed.value : null,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Stored work parameters (JSON-shaped, all decimal strings — never floats)
@@ -88,8 +105,69 @@ export interface AdjustmentsParams {
   discountValue: string;
 }
 
-export interface PlasterParams {
+// ---------------------------------------------------------------------------
+// Work parameters per unit system (F-14): the two variants store values in
+// the project's display units. All money fields are integer minor units and
+// are unit-system independent; the labor rate is per ft² (imperial) or per
+// m² (metric).
+// ---------------------------------------------------------------------------
+
+export interface ImperialPrimerParams {
+  enabled: boolean;
+  /** gal per 100 ft² per layer; decimal string. */
+  rateGalPer100Ft2: string;
+  layers: number;
+  /** Package size, L. */
+  packL: string;
+}
+
+export interface MetricPrimerParams {
+  enabled: boolean;
+  /** L per m² per layer; decimal string. */
+  rateLPerM2: string;
+  layers: number;
+  /** Package size, L. */
+  packL: string;
+}
+
+export interface ImperialBeaconsParams {
+  enabled: boolean;
+  /** Spacing between beacon lines, inches. */
+  stepIn: string;
+  /** One beacon length, feet. */
+  lengthFt: string;
+  reservePct: string;
+  /** Manual piece count override (area-only input, TZ §5.1). */
+  manualCount: number | null;
+}
+
+export interface MetricBeaconsParams {
+  enabled: boolean;
+  /** Spacing between beacon lines, metres. */
+  stepM: string;
+  /** One beacon length, metres. */
+  lengthM: string;
+  reservePct: string;
+  manualCount: number | null;
+}
+
+export interface ImperialMeshParams {
+  enabled: boolean;
+  reservePct: string;
+  /** Roll coverage, ft². */
+  rollAreaFt2: string;
+}
+
+export interface MetricMeshParams {
+  enabled: boolean;
+  reservePct: string;
+  /** Roll coverage, m². */
+  rollAreaM2: string;
+}
+
+export interface ImperialPlasterParams {
   kind: "PL";
+  unitSystem: "imperial";
   thicknessIn: string;
   layers: number;
   rateLbPerFt2PerIn: string;
@@ -98,14 +176,37 @@ export interface PlasterParams {
   /** Labor rate, minor units per ft². */
   laborRatePerSqftMinor: number | null;
   laborCoef: string;
-  primer: PrimerParams;
-  beacons: BeaconsParams;
-  mesh: MeshParams;
+  primer: ImperialPrimerParams;
+  beacons: ImperialBeaconsParams;
+  mesh: ImperialMeshParams;
   delivery: DeliveryParams;
   lifting: LiftingParams;
 }
 
-export interface TileSurfaceParams {
+export interface MetricPlasterParams {
+  kind: "PL";
+  unitSystem: "metric";
+  /** One layer thickness, mm. */
+  thicknessMm: string;
+  layers: number;
+  /** Manufacturer rate, kg/(m²·mm). */
+  rateKgPerM2PerMm: string;
+  /** Bag size, kg. */
+  bagKg: string;
+  reservePct: string;
+  /** Labor rate, minor units per m². */
+  laborRatePerM2Minor: number | null;
+  laborCoef: string;
+  primer: MetricPrimerParams;
+  beacons: MetricBeaconsParams;
+  mesh: MetricMeshParams;
+  delivery: DeliveryParams;
+  lifting: LiftingParams;
+}
+
+export type PlasterParams = ImperialPlasterParams | MetricPlasterParams;
+
+export interface ImperialTileSurfaceParams {
   enabled: boolean;
   /** Box coverage, ft². */
   boxAreaFt2: string;
@@ -117,10 +218,27 @@ export interface TileSurfaceParams {
   glueRateLbPerFt2: string;
   glueLayers: number;
   glueBagLb: string;
+  /** Labor rate, minor units per ft². */
   laborRatePerSqftMinor: number | null;
 }
 
-export interface GroutParams {
+export interface MetricTileSurfaceParams {
+  enabled: boolean;
+  /** Box coverage, m². */
+  boxAreaM2: string;
+  /** Square tile side, mm (piece estimate). */
+  sideMm: string;
+  wastePct: string;
+  glueEnabled: boolean;
+  /** Adhesive rate, kg per m². */
+  glueRateKgPerM2: string;
+  glueLayers: number;
+  glueBagKg: string;
+  /** Labor rate, minor units per m². */
+  laborRatePerM2Minor: number | null;
+}
+
+export interface ImperialGroutParams {
   enabled: boolean;
   mode: "GEO" | "RATE";
   /** Joint width / depth, inches (converted to mm exactly). */
@@ -135,6 +253,19 @@ export interface GroutParams {
   reservePct: string;
 }
 
+export interface MetricGroutParams {
+  enabled: boolean;
+  mode: "GEO" | "RATE";
+  /** Joint width / depth, mm. */
+  jointWidthMm: string;
+  jointDepthMm: string;
+  yieldKgPerL: string;
+  rateKgPerM2: string;
+  /** Pack size, kg. */
+  packKg: string;
+  reservePct: string;
+}
+
 export interface TileExtrasParams {
   holesCount: number;
   holesPriceMinor: number | null;
@@ -144,18 +275,31 @@ export interface TileExtrasParams {
   cutsPriceMinor: number | null;
 }
 
-export interface TileParams {
+export interface ImperialTileParams {
   kind: "TI";
-  floor: TileSurfaceParams;
-  walls: TileSurfaceParams;
-  grout: GroutParams;
+  unitSystem: "imperial";
+  floor: ImperialTileSurfaceParams;
+  walls: ImperialTileSurfaceParams;
+  grout: ImperialGroutParams;
   extras: TileExtrasParams;
 }
 
+export interface MetricTileParams {
+  kind: "TI";
+  unitSystem: "metric";
+  floor: MetricTileSurfaceParams;
+  walls: MetricTileSurfaceParams;
+  grout: MetricGroutParams;
+  extras: TileExtrasParams;
+}
+
+export type TileParams = ImperialTileParams | MetricTileParams;
+
 export type WorkParams = PlasterParams | TileParams;
 
-export const DEFAULT_PLASTER_PARAMS: PlasterParams = {
+export const DEFAULT_PLASTER_PARAMS: ImperialPlasterParams = {
   kind: "PL",
+  unitSystem: "imperial",
   thicknessIn: "0.5",
   layers: 1,
   rateLbPerFt2PerIn: "8",
@@ -170,8 +314,27 @@ export const DEFAULT_PLASTER_PARAMS: PlasterParams = {
   lifting: { enabled: false, mode: "FIXED", amountMinor: null, pricePerBagMinor: null },
 };
 
-export const DEFAULT_TILE_PARAMS: TileParams = {
+/** Metric plaster defaults: a 10 mm layer at the PL-T05-UA test norm. */
+export const DEFAULT_PLASTER_PARAMS_METRIC: MetricPlasterParams = {
+  kind: "PL",
+  unitSystem: "metric",
+  thicknessMm: "10",
+  layers: 1,
+  rateKgPerM2PerMm: "1.2",
+  bagKg: "25",
+  reservePct: "10",
+  laborRatePerM2Minor: null,
+  laborCoef: "1",
+  primer: { enabled: false, rateLPerM2: "0.15", layers: 1, packL: "5" },
+  beacons: { enabled: false, stepM: "1.5", lengthM: "3", reservePct: "0", manualCount: null },
+  mesh: { enabled: false, reservePct: "0", rollAreaM2: "10" },
+  delivery: { enabled: false, amountMinor: null },
+  lifting: { enabled: false, mode: "FIXED", amountMinor: null, pricePerBagMinor: null },
+};
+
+export const DEFAULT_TILE_PARAMS: ImperialTileParams = {
   kind: "TI",
+  unitSystem: "imperial",
   floor: {
     enabled: false,
     boxAreaFt2: "15",
@@ -207,6 +370,45 @@ export const DEFAULT_TILE_PARAMS: TileParams = {
   extras: { holesCount: 0, holesPriceMinor: 1500, cornersCount: 0, cornersPriceMinor: 800, cutsCount: 0, cutsPriceMinor: 2500 },
 };
 
+/** Metric tile defaults: a 600×600 mm tile, 1.44 m² box (TI-T06-PL shape). */
+export const DEFAULT_TILE_PARAMS_METRIC: MetricTileParams = {
+  kind: "TI",
+  unitSystem: "metric",
+  floor: {
+    enabled: false,
+    boxAreaM2: "1.44",
+    sideMm: "600",
+    wastePct: "15",
+    glueEnabled: true,
+    glueRateKgPerM2: "4",
+    glueLayers: 1,
+    glueBagKg: "25",
+    laborRatePerM2Minor: null,
+  },
+  walls: {
+    enabled: false,
+    boxAreaM2: "1.44",
+    sideMm: "200",
+    wastePct: "15",
+    glueEnabled: true,
+    glueRateKgPerM2: "4",
+    glueLayers: 1,
+    glueBagKg: "25",
+    laborRatePerM2Minor: null,
+  },
+  grout: {
+    enabled: true,
+    mode: "GEO",
+    jointWidthMm: "3",
+    jointDepthMm: "8",
+    yieldKgPerL: "1.6",
+    rateKgPerM2: "0.5",
+    packKg: "2",
+    reservePct: "0",
+  },
+  extras: { holesCount: 0, holesPriceMinor: null, cornersCount: 0, cornersPriceMinor: null, cutsCount: 0, cutsPriceMinor: null },
+};
+
 const DEFAULT_ADJUSTMENTS: AdjustmentsParams = {
   upliftMode: "NONE",
   upliftPct: "0",
@@ -226,13 +428,22 @@ function optMinor(raw: unknown): number | null {
   return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : null;
 }
 
-/** Safe re-typing of the JSON record payload; unknown fields fall back to defaults. */
-export function readWorkParams(raw: Record<string, unknown>): WorkParams {
-  if (raw["kind"] === "TI") return readTileParams(raw);
-  return readPlasterParams(raw);
+/** Unit system of a stored params JSON; imperial for legacy records. */
+export function unitSystemOfRaw(raw: Record<string, unknown>): UnitSystem {
+  return raw["unitSystem"] === "metric" ? "metric" : "imperial";
 }
 
-export function readPlasterParams(raw: Record<string, unknown>): PlasterParams {
+/** Safe re-typing of the JSON record payload; unknown fields fall back to defaults. */
+export function readWorkParams(raw: Record<string, unknown>, unitSystem: UnitSystem = "imperial"): WorkParams {
+  if (raw["kind"] === "TI") return readTileParams(raw, unitSystem);
+  return readPlasterParams(raw, unitSystem);
+}
+
+export function readPlasterParams(raw: Record<string, unknown>, unitSystem: UnitSystem = "imperial"): PlasterParams {
+  return unitSystem === "metric" ? readMetricPlasterParams(raw) : readImperialPlasterParams(raw);
+}
+
+function readImperialPlasterParams(raw: Record<string, unknown>): ImperialPlasterParams {
   const d = DEFAULT_PLASTER_PARAMS;
   const primer = raw["primer"] ?? {};
   const beacons = raw["beacons"] ?? {};
@@ -247,6 +458,7 @@ export function readPlasterParams(raw: Record<string, unknown>): PlasterParams {
   const manualCount = typeof b["manualCount"] === "number" && b["manualCount"] > 0 ? b["manualCount"] : null;
   return {
     kind: "PL",
+    unitSystem: "imperial",
     thicknessIn: str(raw["thicknessIn"], d.thicknessIn),
     layers: Math.min(30, Math.max(1, Math.trunc(num(raw["layers"], d.layers)))),
     rateLbPerFt2PerIn: str(raw["rateLbPerFt2PerIn"], d.rateLbPerFt2PerIn),
@@ -282,7 +494,58 @@ export function readPlasterParams(raw: Record<string, unknown>): PlasterParams {
   };
 }
 
-function readSurface(raw: Record<string, unknown>, d: TileSurfaceParams): TileSurfaceParams {
+function readMetricPlasterParams(raw: Record<string, unknown>): MetricPlasterParams {
+  const d = DEFAULT_PLASTER_PARAMS_METRIC;
+  const primer = raw["primer"] ?? {};
+  const beacons = raw["beacons"] ?? {};
+  const mesh = raw["mesh"] ?? {};
+  const delivery = raw["delivery"] ?? {};
+  const lifting = raw["lifting"] ?? {};
+  const p = primer as Record<string, unknown>;
+  const b = beacons as Record<string, unknown>;
+  const m = mesh as Record<string, unknown>;
+  const del = delivery as Record<string, unknown>;
+  const lif = lifting as Record<string, unknown>;
+  const manualCount = typeof b["manualCount"] === "number" && b["manualCount"] > 0 ? b["manualCount"] : null;
+  return {
+    kind: "PL",
+    unitSystem: "metric",
+    thicknessMm: str(raw["thicknessMm"], d.thicknessMm),
+    layers: Math.min(30, Math.max(1, Math.trunc(num(raw["layers"], d.layers)))),
+    rateKgPerM2PerMm: str(raw["rateKgPerM2PerMm"], d.rateKgPerM2PerMm),
+    bagKg: str(raw["bagKg"], d.bagKg),
+    reservePct: str(raw["reservePct"], d.reservePct),
+    laborRatePerM2Minor: optMinor(raw["laborRatePerM2Minor"]),
+    laborCoef: str(raw["laborCoef"], d.laborCoef),
+    primer: {
+      enabled: p["enabled"] === true,
+      rateLPerM2: str(p["rateLPerM2"], d.primer.rateLPerM2),
+      layers: Math.max(1, Math.trunc(num(p["layers"], d.primer.layers))),
+      packL: str(p["packL"], d.primer.packL),
+    },
+    beacons: {
+      enabled: b["enabled"] === true,
+      stepM: str(b["stepM"], d.beacons.stepM),
+      lengthM: str(b["lengthM"], d.beacons.lengthM),
+      reservePct: str(b["reservePct"], d.beacons.reservePct),
+      manualCount,
+    },
+    mesh: {
+      enabled: m["enabled"] === true,
+      reservePct: str(m["reservePct"], d.mesh.reservePct),
+      rollAreaM2: str(m["rollAreaM2"], d.mesh.rollAreaM2),
+    },
+    delivery: { enabled: del["enabled"] === true, amountMinor: optMinor(del["amountMinor"]) },
+    lifting: {
+      enabled: lif["enabled"] === true,
+      mode: lif["mode"] === "PER_BAG" ? "PER_BAG" : "FIXED",
+      amountMinor: optMinor(lif["amountMinor"]),
+      pricePerBagMinor: optMinor(lif["pricePerBagMinor"]),
+    },
+  };
+}
+
+function readImperialSurface(raw: Record<string, unknown>, d: ImperialTileSurfaceParams): ImperialTileSurfaceParams {
   return {
     enabled: raw["enabled"] === true,
     boxAreaFt2: str(raw["boxAreaFt2"], d.boxAreaFt2),
@@ -296,20 +559,62 @@ function readSurface(raw: Record<string, unknown>, d: TileSurfaceParams): TileSu
   };
 }
 
-export function readTileParams(raw: Record<string, unknown>): TileParams {
+function readMetricSurface(raw: Record<string, unknown>, d: MetricTileSurfaceParams): MetricTileSurfaceParams {
+  return {
+    enabled: raw["enabled"] === true,
+    boxAreaM2: str(raw["boxAreaM2"], d.boxAreaM2),
+    sideMm: str(raw["sideMm"], d.sideMm),
+    wastePct: str(raw["wastePct"], d.wastePct),
+    glueEnabled: raw["glueEnabled"] !== false,
+    glueRateKgPerM2: str(raw["glueRateKgPerM2"], d.glueRateKgPerM2),
+    glueLayers: Math.max(1, Math.trunc(num(raw["glueLayers"], d.glueLayers))),
+    glueBagKg: str(raw["glueBagKg"], d.glueBagKg),
+    laborRatePerM2Minor: optMinor(raw["laborRatePerM2Minor"]),
+  };
+}
+
+export function readTileParams(raw: Record<string, unknown>, unitSystem: UnitSystem = "imperial"): TileParams {
   const d = DEFAULT_TILE_PARAMS;
-  const floor = raw["floor"] ?? {};
-  const walls = raw["walls"] ?? {};
-  const grout = raw["grout"] ?? {};
-  const extras = raw["extras"] ?? {};
-  const f = floor as Record<string, unknown>;
-  const w = walls as Record<string, unknown>;
-  const g = grout as Record<string, unknown>;
-  const e = extras as Record<string, unknown>;
+  const dm = DEFAULT_TILE_PARAMS_METRIC;
+  const extrasRaw = (raw["extras"] ?? {}) as Record<string, unknown>;
+  const extras: TileExtrasParams = {
+    holesCount: Math.max(0, Math.trunc(num(extrasRaw["holesCount"], d.extras.holesCount))),
+    holesPriceMinor: optMinor(extrasRaw["holesPriceMinor"]),
+    cornersCount: Math.max(0, Math.trunc(num(extrasRaw["cornersCount"], d.extras.cornersCount))),
+    cornersPriceMinor: optMinor(extrasRaw["cornersPriceMinor"]),
+    cutsCount: Math.max(0, Math.trunc(num(extrasRaw["cutsCount"], d.extras.cutsCount))),
+    cutsPriceMinor: optMinor(extrasRaw["cutsPriceMinor"]),
+  };
+  if (unitSystem === "metric") {
+    const floor = (raw["floor"] ?? {}) as Record<string, unknown>;
+    const walls = (raw["walls"] ?? {}) as Record<string, unknown>;
+    const g = (raw["grout"] ?? {}) as Record<string, unknown>;
+    return {
+      kind: "TI",
+      unitSystem: "metric",
+      floor: readMetricSurface(floor, dm.floor),
+      walls: readMetricSurface(walls, dm.walls),
+      grout: {
+        enabled: g["enabled"] !== false,
+        mode: g["mode"] === "RATE" ? "RATE" : "GEO",
+        jointWidthMm: str(g["jointWidthMm"], dm.grout.jointWidthMm),
+        jointDepthMm: str(g["jointDepthMm"], dm.grout.jointDepthMm),
+        yieldKgPerL: str(g["yieldKgPerL"], dm.grout.yieldKgPerL),
+        rateKgPerM2: str(g["rateKgPerM2"], dm.grout.rateKgPerM2),
+        packKg: str(g["packKg"], dm.grout.packKg),
+        reservePct: str(g["reservePct"], dm.grout.reservePct),
+      },
+      extras,
+    };
+  }
+  const floor = (raw["floor"] ?? {}) as Record<string, unknown>;
+  const walls = (raw["walls"] ?? {}) as Record<string, unknown>;
+  const g = (raw["grout"] ?? {}) as Record<string, unknown>;
   return {
     kind: "TI",
-    floor: readSurface(f, d.floor),
-    walls: readSurface(w, d.walls),
+    unitSystem: "imperial",
+    floor: readImperialSurface(floor, d.floor),
+    walls: readImperialSurface(walls, d.walls),
     grout: {
       enabled: g["enabled"] !== false,
       mode: g["mode"] === "RATE" ? "RATE" : "GEO",
@@ -320,14 +625,7 @@ export function readTileParams(raw: Record<string, unknown>): TileParams {
       packLb: str(g["packLb"], d.grout.packLb),
       reservePct: str(g["reservePct"], d.grout.reservePct),
     },
-    extras: {
-      holesCount: Math.max(0, Math.trunc(num(e["holesCount"], d.extras.holesCount))),
-      holesPriceMinor: optMinor(e["holesPriceMinor"]),
-      cornersCount: Math.max(0, Math.trunc(num(e["cornersCount"], d.extras.cornersCount))),
-      cornersPriceMinor: optMinor(e["cornersPriceMinor"]),
-      cutsCount: Math.max(0, Math.trunc(num(e["cutsCount"], d.extras.cutsCount))),
-      cutsPriceMinor: optMinor(e["cutsPriceMinor"]),
-    },
+    extras,
   };
 }
 
@@ -375,7 +673,10 @@ function rateLbFt2InToKgM2Mm(rate: Rat): Rat {
 // Room → geometry
 // ---------------------------------------------------------------------------
 
-function openingGroupToCore(g: OpeningGroupData): {
+function openingGroupToCore(
+  g: OpeningGroupData,
+  unitSystem: UnitSystem,
+): {
   id: string;
   kind: "door" | "window";
   count: number;
@@ -385,30 +686,36 @@ function openingGroupToCore(g: OpeningGroupData): {
 } | null {
   const wallId = g.wallId === "L1" || g.wallId === "L2" || g.wallId === "W1" || g.wallId === "W2" ? g.wallId : null;
   if (g.count <= 0) return null;
-  const width = g.widthIn !== null ? rat(g.widthIn) : ZERO;
-  const height = g.heightIn !== null ? rat(g.heightIn) : ZERO;
+  const widthRaw = unitSystem === "metric" ? g.widthM : g.widthIn;
+  const heightRaw = unitSystem === "metric" ? g.heightM : g.heightIn;
+  const width = widthRaw !== null && widthRaw !== undefined ? rat(widthRaw) : ZERO;
+  const height = heightRaw !== null && heightRaw !== undefined ? rat(heightRaw) : ZERO;
   if (width.n <= 0n || height.n <= 0n) return null;
+  const widthM = unitSystem === "metric" ? width : lengthToM(width, "in").si;
+  const heightM = unitSystem === "metric" ? height : lengthToM(height, "in").si;
   return {
     id: g.id,
     kind: g.kind,
     count: g.count,
-    widthM: lengthToM(width, "in").si,
-    heightM: lengthToM(height, "in").si,
+    widthM,
+    heightM,
     ...(wallId !== null ? { wallId } : {}),
   };
 }
 
 /** The one geometry computation for a room record (GEO-03). */
-export function computeRoomSummary(room: RoomRecord): RoomGeometry {
+export function computeRoomSummary(room: RoomRecord, unitSystem: UnitSystem = "imperial"): RoomGeometry {
+  const metric = unitSystem === "metric";
+  const dim = (ft: string, m: string | null | undefined): Rat => (metric ? rat(m ?? "0") : rat(ft));
   return computeRoomGeometry({
-    lengthM: lengthToM(rat(room.lengthFt), "ft").si,
-    widthM: lengthToM(rat(room.widthFt), "ft").si,
-    heightM: lengthToM(rat(room.heightFt), "ft").si,
+    lengthM: metric ? dim("", room.lengthM) : lengthToM(rat(room.lengthFt), "ft").si,
+    widthM: metric ? dim("", room.widthM) : lengthToM(rat(room.widthFt), "ft").si,
+    heightM: metric ? dim("", room.heightM) : lengthToM(rat(room.heightFt), "ft").si,
     panoramicWalls: room.panoramicWalls.filter(
       (w): w is WallId => w === "L1" || w === "L2" || w === "W1" || w === "W2",
     ),
     openingGroups: room.openingGroups.flatMap((g) => {
-      const core = openingGroupToCore(g);
+      const core = openingGroupToCore(g, unitSystem);
       return core ? [core] : [];
     }),
   });
@@ -424,6 +731,16 @@ export function areaFt2Display(areaM2: Rat): string {
   return areaDisplay2(areaToFt2(areaM2));
 }
 
+/** Half-up display of an area in m², 2 decimals (metric projects). */
+export function areaM2Display(areaM2: Rat): string {
+  return areaDisplay2(areaM2);
+}
+
+/** Area in the display unit of the unit system, 2 decimals. */
+export function areaDisplay(areaM2: Rat, unitSystem: UnitSystem): string {
+  return unitSystem === "metric" ? areaM2Display(areaM2) : areaFt2Display(areaM2);
+}
+
 // ---------------------------------------------------------------------------
 // Work → core inputs → estimate
 // ---------------------------------------------------------------------------
@@ -436,8 +753,8 @@ function priceOf(prices: PriceMap, id: string): Rat | null {
   return typeof minor === "number" && Number.isInteger(minor) && minor >= 0 ? fromInt(minor) : null;
 }
 
-function surfaceCore(
-  p: TileSurfaceParams,
+function imperialSurfaceCore(
+  p: ImperialTileSurfaceParams,
   areaM2: Rat,
   prices: PriceMap,
   boxPriceId: string,
@@ -446,7 +763,8 @@ function surfaceCore(
   const sideMm = sideIn.n > 0n ? mul(lengthToM(sideIn, "in").si, fromInt(1000n)) : null;
   return {
     enabled: p.enabled,
-    areaM2,
+    // A disabled surface carries no work: zero area → zero lines (TZ §5.2).
+    areaM2: p.enabled ? areaM2 : ZERO,
     boxAreaM2: areaToM2(rat(p.boxAreaFt2), "ft2").si,
     boxPriceMinor: priceOf(prices, boxPriceId),
     tileAmm: sideMm,
@@ -462,8 +780,44 @@ function surfaceCore(
   };
 }
 
+/** Metric surface: values are already SI; no conversion, exactness trivially holds. */
+function metricSurfaceCore(
+  p: MetricTileSurfaceParams,
+  areaM2: Rat,
+  prices: PriceMap,
+  boxPriceId: string,
+): TileSurfaceInput {
+  const sideMm = rat(p.sideMm);
+  return {
+    enabled: p.enabled,
+    // A disabled surface carries no work: zero area → zero lines (TZ §5.2).
+    areaM2: p.enabled ? areaM2 : ZERO,
+    boxAreaM2: rat(p.boxAreaM2),
+    boxPriceMinor: priceOf(prices, boxPriceId),
+    tileAmm: sideMm.n > 0n ? sideMm : null,
+    tileBmm: sideMm.n > 0n ? sideMm : null,
+    wastePct: rat(p.wastePct),
+    glueEnabled: p.glueEnabled,
+    glueKgPerM2: rat(p.glueRateKgPerM2),
+    glueLayers: p.glueLayers,
+    glueBagKg: rat(p.glueBagKg),
+    glueBagPriceMinor: priceOf(prices, "glue-bag"),
+    laborRatePerM2Minor: p.laborRatePerM2Minor !== null ? fromInt(p.laborRatePerM2Minor) : null,
+  };
+}
+
 function buildPlasterInput(room: RoomRecord, params: PlasterParams, prices: PriceMap): PlasterInput {
-  const geometry = computeRoomSummary(room);
+  return params.unitSystem === "metric"
+    ? buildMetricPlasterInput(room, params, prices)
+    : buildImperialPlasterInput(room, params, prices);
+}
+
+function buildImperialPlasterInput(
+  room: RoomRecord,
+  params: ImperialPlasterParams,
+  prices: PriceMap,
+): PlasterInput {
+  const geometry = computeRoomSummary(room, "imperial");
   const rate = rat(params.rateLbPerFt2PerIn);
   return {
     areaM2: geometry.wallNetM2,
@@ -544,14 +898,20 @@ function buildPlasterInput(room: RoomRecord, params: PlasterParams, prices: Pric
 }
 
 function buildTileInput(room: RoomRecord, params: TileParams, prices: PriceMap): TileInput {
-  const geometry = computeRoomSummary(room);
+  return params.unitSystem === "metric"
+    ? buildMetricTileInput(room, params, prices)
+    : buildImperialTileInput(room, params, prices);
+}
+
+function buildImperialTileInput(room: RoomRecord, params: ImperialTileParams, prices: PriceMap): TileInput {
+  const geometry = computeRoomSummary(room, "imperial");
   const groutJointMm = (raw: string): Rat | null => {
     const inches = rat(raw);
     return inches.n > 0n ? mul(lengthToM(inches, "in").si, fromInt(1000n)) : null;
   };
   return {
-    floor: surfaceCore(params.floor, geometry.floorM2, prices, "tile-floor-box"),
-    walls: surfaceCore(params.walls, geometry.wallNetM2, prices, "tile-wall-box"),
+    floor: imperialSurfaceCore(params.floor, geometry.floorM2, prices, "tile-floor-box"),
+    walls: imperialSurfaceCore(params.walls, geometry.wallNetM2, prices, "tile-wall-box"),
     grout: {
       enabled: params.grout.enabled,
       mode: params.grout.mode,
@@ -560,6 +920,34 @@ function buildTileInput(room: RoomRecord, params: TileParams, prices: PriceMap):
       yieldKgPerL: ratOr(params.grout.yieldKgPerL, ZERO),
       rateKgPerM2: rat(params.grout.rateKgPerM2),
       packKg: massToKg(rat(params.grout.packLb), "lb").si,
+      packPriceMinor: priceOf(prices, "grout-pack"),
+      reservePct: rat(params.grout.reservePct),
+    },
+    extras: {
+      holes: { count: params.extras.holesCount, rateMinor: optRat(params.extras.holesPriceMinor) },
+      corners: { count: params.extras.cornersCount, rateMinor: optRat(params.extras.cornersPriceMinor) },
+      cuts: { count: params.extras.cutsCount, rateMinor: optRat(params.extras.cutsPriceMinor) },
+    },
+  };
+}
+
+function buildMetricTileInput(room: RoomRecord, params: MetricTileParams, prices: PriceMap): TileInput {
+  const geometry = computeRoomSummary(room, "metric");
+  const groutJointMm = (raw: string): Rat | null => {
+    const mm = rat(raw);
+    return mm.n > 0n ? mm : null;
+  };
+  return {
+    floor: metricSurfaceCore(params.floor, geometry.floorM2, prices, "tile-floor-box"),
+    walls: metricSurfaceCore(params.walls, geometry.wallNetM2, prices, "tile-wall-box"),
+    grout: {
+      enabled: params.grout.enabled,
+      mode: params.grout.mode,
+      groutWidthMm: groutJointMm(params.grout.jointWidthMm),
+      groutDepthMm: groutJointMm(params.grout.jointDepthMm),
+      yieldKgPerL: ratOr(params.grout.yieldKgPerL, ZERO),
+      rateKgPerM2: rat(params.grout.rateKgPerM2),
+      packKg: rat(params.grout.packKg),
       packPriceMinor: priceOf(prices, "grout-pack"),
       reservePct: rat(params.grout.reservePct),
     },
@@ -589,8 +977,9 @@ export function computeWorkEstimate(
   manualEdits: readonly ManualEditData[],
   prices: PriceMap,
   adjustments: AdjustmentsParams,
+  tax: TaxSpec = TAX_NONE,
 ): WorkEstimate {
-  const geometry = computeRoomSummary(room);
+  const geometry = computeRoomSummary(room, params.unitSystem);
   const base: CalcResult =
     params.kind === "PL"
       ? calculatePlaster(buildPlasterInput(room, params, prices))
@@ -600,8 +989,89 @@ export function computeWorkEstimate(
     uplift: { mode: adjustments.upliftMode, percent: rat(adjustments.upliftPct) },
     // FIXED discount values are stored as decimal minor units.
     discount: { mode: adjustments.discountMode, value: rat(adjustments.discountValue) },
+    tax,
   });
   return { geometry, base, effective, summary };
+}
+
+/** Metric plaster: every value is already SI; prices come from the UA/RU/PL catalog. */
+function buildMetricPlasterInput(
+  room: RoomRecord,
+  params: MetricPlasterParams,
+  prices: PriceMap,
+): PlasterInput {
+  const geometry = computeRoomSummary(room, "metric");
+  return {
+    areaM2: geometry.wallNetM2,
+    layerMm: rat(params.thicknessMm),
+    layerCount: params.layers,
+    qKgPerM2PerMm: ratOr(params.rateKgPerM2PerMm, ZERO),
+    bagKg: rat(params.bagKg),
+    bagPriceMinor: priceOf(prices, "plaster-mix-bag"),
+    reservePct: rat(params.reservePct),
+    laborRatePerM2Minor: params.laborRatePerM2Minor !== null ? fromInt(params.laborRatePerM2Minor) : null,
+    laborCoef: ratOr(params.laborCoef, fromInt(1n)),
+    ...(params.primer.enabled
+      ? {
+          primer: {
+            enabled: true,
+            rateLPerM2: rat(params.primer.rateLPerM2),
+            layers: params.primer.layers,
+            packL: rat(params.primer.packL),
+            packPriceMinor: priceOf(prices, "primer-pack"),
+          },
+        }
+      : {}),
+    ...(params.beacons.enabled
+      ? {
+          beacons: {
+            enabled: true,
+            stepM: rat(params.beacons.stepM),
+            beaconLengthM: rat(params.beacons.lengthM),
+            reservePct: rat(params.beacons.reservePct),
+            pricePerPieceMinor: priceOf(prices, "beacons"),
+            walls: geometry.walls.map((w) => ({
+              wallId: w.wallId,
+              widthM: w.lengthM,
+              rawWallM2: w.rawWallM2,
+              panoramic: w.panoramic,
+            })),
+            heightM: rat(room.heightM ?? "0"),
+            ...(params.beacons.manualCount !== null ? { manualCount: params.beacons.manualCount } : {}),
+          },
+        }
+      : {}),
+    ...(params.mesh.enabled
+      ? {
+          mesh: {
+            enabled: true,
+            reservePct: rat(params.mesh.reservePct),
+            soldByRoll: true,
+            rollM2: rat(params.mesh.rollAreaM2),
+            priceMinor: priceOf(prices, "mesh-roll"),
+          },
+        }
+      : {}),
+    ...(params.delivery.enabled
+      ? {
+          delivery: {
+            enabled: true,
+            amountMinor: params.delivery.amountMinor !== null ? fromInt(params.delivery.amountMinor) : null,
+          },
+        }
+      : {}),
+    ...(params.lifting.enabled
+      ? {
+          lifting: {
+            enabled: true,
+            mode: params.lifting.mode,
+            amountMinor: params.lifting.amountMinor !== null ? fromInt(params.lifting.amountMinor) : null,
+            pricePerBagMinor:
+              params.lifting.pricePerBagMinor !== null ? fromInt(params.lifting.pricePerBagMinor) : null,
+          },
+        }
+      : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -704,19 +1174,29 @@ function applyFix(line: EstimateLine, fix: ManualEditData & { kind: "fix" }): Es
 // Project-level totals
 // ---------------------------------------------------------------------------
 
-/** The document net of a work; falls back to the known part when lines lack prices (N-04). */
+/** The document total of a work: docNet + tax (EXCLUSIVE); falls back to the
+ * known part when lines lack prices (N-04) or the tax rate is missing (§6.2). */
 export function workTotalMinor(summary: EstimateSummary): MinorUnit {
-  return summary.docNetMinor ?? summary.knownPartMinor;
+  return summary.totalMinor ?? summary.docNetMinor ?? summary.knownPartMinor;
 }
 
-/** Recomputes one work's estimate from records — the reload path (F-12). */
+/** Recomputes one work's estimate from records — the reload path (F-12).
+ * The unit system rides on the stored params; tax defaults to NONE. */
 export function estimateFromRecords(
   room: RoomRecord,
   workParamsRaw: Record<string, unknown>,
   manualEdits: readonly ManualEditData[],
   prices: PriceMap,
+  tax: TaxSpec = TAX_NONE,
 ): WorkEstimate {
-  return computeWorkEstimate(room, readWorkParams(workParamsRaw), manualEdits, prices, readAdjustments(workParamsRaw));
+  return computeWorkEstimate(
+    room,
+    readWorkParams(workParamsRaw, unitSystemOfRaw(workParamsRaw)),
+    manualEdits,
+    prices,
+    readAdjustments(workParamsRaw),
+    tax,
+  );
 }
 
 /** Sum of docNet (or known part) across works; used by list and project screens. */
@@ -733,15 +1213,9 @@ export function minorFromExactQty(q: ExactQty): MinorUnit {
   return roundHalfUpBigInt(fromExactQty(q));
 }
 
-/** Integer minor units → "$1,234.56" (USD, 2 minor digits). */
+/** Integer minor units → "$1,234.56" (USD, en-US — the MVP default display). */
 export function formatMinor(value: MinorUnit | null): string {
-  if (value === null) return "—";
-  const negative = value < 0n;
-  const abs = negative ? -value : value;
-  const dollars = abs / 100n;
-  const cents = (abs % 100n).toString().padStart(2, "0");
-  const grouped = dollars.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${negative ? "-" : ""}$${grouped}.${cents}`;
+  return formatMoneyMinor(value, "USD", "en-US");
 }
 
 /** Parses a user dollar amount ("12.5", "$12.50") into integer minor units. */

@@ -11,7 +11,8 @@
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { type PdfEstimateData } from "./estimatePdfData";
-import { formatMinor } from "../app/model/workflow";
+import { formatMoneyMinor } from "../app/model/format";
+import type { MinorUnit } from "../core/money";
 
 const PAGE_W = 612; // US Letter points
 const PAGE_H = 792;
@@ -24,6 +25,11 @@ const ink = rgb(0.1, 0.1, 0.1);
 const muted = rgb(0.45, 0.45, 0.45);
 const accent = rgb(0.15, 0.35, 0.65);
 const draftRed = rgb(0.75, 0.15, 0.15);
+
+/** Money in the document's regional snapshot format (F-14). */
+function fmtMoney(data: PdfEstimateData, value: MinorUnit | null): string {
+  return formatMoneyMinor(value, data.currency, data.formatLocale);
+}
 
 /** WinAnsi-safe text (base-14 Helvetica): anything it cannot encode becomes "?". */
 const WINANSI_EXTRA = new Set([
@@ -183,12 +189,12 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
         }
         need(state, LINE);
         draw(state, `${group.title} total`, { size: 9, bold: true, x: MARGIN + COLUMNS.label + COLUMNS.qty + COLUMNS.unit, width: COLUMNS.price + COLUMNS.amount, align: "left" });
-        draw(state, formatMinor(group.totalMinor), { size: 9, bold: true, x: MARGIN + COLUMNS.label + COLUMNS.qty + COLUMNS.unit + COLUMNS.price, width: COLUMNS.amount, align: "right" });
+        draw(state, fmtMoney(data, group.totalMinor), { size: 9, bold: true, x: MARGIN + COLUMNS.label + COLUMNS.qty + COLUMNS.unit + COLUMNS.price, width: COLUMNS.amount, align: "right" });
         state.y -= LINE;
       }
       need(state, LINE);
       draw(state, `${work.title} — total`, { size: 10, bold: true });
-      draw(state, formatMinor(work.totalMinor), { size: 10, bold: true, x: MARGIN + CONTENT_W - COLUMNS.amount, width: COLUMNS.amount, align: "right" });
+      draw(state, fmtMoney(data, work.totalMinor), { size: 10, bold: true, x: MARGIN + CONTENT_W - COLUMNS.amount, width: COLUMNS.amount, align: "right" });
       state.y -= LINE;
     }
   }
@@ -199,14 +205,30 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
   state.y -= LINE;
   for (const group of data.groupTotals) {
     draw(state, group.title, { size: 9, color: muted });
-    draw(state, formatMinor(group.totalMinor), { size: 9, color: muted, x: MARGIN + CONTENT_W - COLUMNS.amount, width: COLUMNS.amount, align: "right" });
+    draw(state, fmtMoney(data, group.totalMinor), { size: 9, color: muted, x: MARGIN + CONTENT_W - COLUMNS.amount, width: COLUMNS.amount, align: "right" });
     state.y -= LINE - 2;
   }
-  drawTotalRow(state, "Subtotal", formatMinor(data.subtotalMinor), false);
-  if (data.markupMinor !== 0n) drawTotalRow(state, "Markup", formatMinor(data.markupMinor), false);
-  if (data.discountMinor !== 0n) drawTotalRow(state, "Discount", `-${formatMinor(data.discountMinor)}`, false);
+  drawTotalRow(state, "Subtotal", fmtMoney(data, data.subtotalMinor), false);
+  if (data.markupMinor !== 0n) drawTotalRow(state, "Markup", fmtMoney(data, data.markupMinor), false);
+  if (data.discountMinor !== 0n) drawTotalRow(state, "Discount", `-${fmtMoney(data, data.discountMinor)}`, false);
+
+  // Tax (§6.2): the localized name; the total adds tax only for EXCLUSIVE.
+  if (data.taxMode !== "NONE" && data.docNetMinor !== null) {
+    drawTotalRow(state, "Total (before tax)", fmtMoney(data, data.docNetMinor), false);
+    drawTotalRow(
+      state,
+      data.taxIncluded ? `${data.taxLabel} (${data.currency}, incl.)` : data.taxLabel,
+      data.taxMinor === null ? "—" : fmtMoney(data, data.taxMinor),
+      false,
+    );
+    if (data.taxMinor === null) {
+      drawTotalRow(state, "Tax incomplete — rate missing", "—", true);
+      need(state, LINE);
+    }
+  }
+
   if (data.totalMinor === null) {
-    drawTotalRow(state, "Known part", formatMinor(data.knownPartMinor), true);
+    drawTotalRow(state, "Known part", fmtMoney(data, data.knownPartMinor), true);
     drawTotalRow(
       state,
       `${data.unevaluatedLines} line(s) without a price`,
@@ -214,7 +236,7 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
       true,
     );
   } else {
-    drawTotalRow(state, "Total", formatMinor(data.totalMinor), true);
+    drawTotalRow(state, "Total", fmtMoney(data, data.totalMinor), true);
   }
 
   // Draft reasons are printed, never hidden (§9.2, N-04).

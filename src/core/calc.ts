@@ -37,6 +37,7 @@ import {
   roundMinor,
   sumMinor,
 } from "./money";
+import { applyTax, TAX_NONE, type TaxMode, type TaxSpec, type TaxType } from "./tax";
 
 export type EstimateGroupId = "MATERIALS" | "EQUIPMENT" | "LABOR" | "DELIVERY" | "LIFTING" | "OTHER";
 
@@ -674,6 +675,8 @@ export type DiscountMode = "NONE" | "FIXED" | "PERCENT";
 export interface DocumentAdjustments {
   readonly uplift: { readonly mode: UpliftMode; readonly percent: Rat };
   readonly discount: { readonly mode: DiscountMode; readonly value: Rat };
+  /** Project-level tax snapshot (§6.2); defaults to NONE when omitted. */
+  readonly tax?: TaxSpec;
 }
 
 export interface EstimateGroupSummary {
@@ -693,6 +696,16 @@ export interface EstimateSummary {
   /** "Known part" total when some lines have unknown prices (N-04). */
   readonly knownPartMinor: MinorUnit;
   readonly unevaluatedLines: number;
+  /** Tax type of the document (§6.2); NONE is the default state. */
+  readonly taxType: TaxType;
+  /** Tax mode of the document (§6.2); NONE is the default state. */
+  readonly taxMode: TaxMode;
+  /** Tax total; null when the mode is active but no rate is set (incomplete). */
+  readonly taxTotalMinor: MinorUnit | null;
+  /** True for INCLUSIVE: the tax sits inside docNet, shown "incl." (§6.2). */
+  readonly taxIncluded: boolean;
+  /** Final document total: docNet + tax (EXCLUSIVE), docNet otherwise. */
+  readonly totalMinor: MinorUnit | null;
   readonly trace: readonly string[];
 }
 
@@ -736,6 +749,25 @@ export function summarizeEstimate(
   const docNet = subtotal + uplift.upliftTotal - discount.discountTotal;
   const unevaluated = lines.filter((l) => l.amountMinor === null && l.status !== "zero").length;
 
+  // Tax (§6.2): computed after discounts, over the post-discount line bases.
+  const taxSpec = adjustments.tax ?? TAX_NONE;
+  const discountedWeights = priced.map((l) => ({
+    id: l.slotKey,
+    weight: {
+      n: (l.amountMinor ?? 0n) - (discount.perLine.get(l.slotKey) ?? 0n),
+      d: 1n,
+    },
+  }));
+  const tax = applyTax(discountedWeights, taxSpec);
+  // final = docNet + tax only for EXCLUSIVE; INCLUSIVE keeps docNet (§6.2).
+  const taxIncomplete = tax.taxTotalMinor === null;
+  const totalMinor: MinorUnit | null =
+    unevaluated > 0 || taxIncomplete
+      ? null
+      : tax.mode === "EXCLUSIVE"
+        ? docNet + (tax.taxTotalMinor ?? 0n)
+        : docNet;
+
   return {
     groups,
     subtotalMinor: subtotal,
@@ -744,6 +776,11 @@ export function summarizeEstimate(
     docNetMinor: unevaluated > 0 ? null : docNet,
     knownPartMinor: knownPart,
     unevaluatedLines: unevaluated,
+    taxType: taxSpec.type,
+    taxMode: tax.mode,
+    taxTotalMinor: tax.taxTotalMinor,
+    taxIncluded: tax.mode === "INCLUSIVE",
+    totalMinor,
     trace: [uplift.trace, discount.trace, ...(discount.clamped ? ["fixed discount exceeded the base and was clamped"] : [])],
   };
 }

@@ -9,7 +9,7 @@ import { t } from "../../i18n/en-US";
 import { db } from "../../data/db";
 import { loadPriceMap, loadProfile } from "../../data/repo";
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
-import { PDF_LABELER, documentDateFor, estimatePdfFilename, projectPdfRooms } from "../../pdf/estimatePdfInput";
+import { documentDateFor, estimatePdfFilename, projectLabeler, projectPdfRooms } from "../../pdf/estimatePdfInput";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { BackBar, BottomNav, Button } from "../components";
 
@@ -36,13 +36,17 @@ export function PdfScreen({ projectId }: { projectId: string }) {
         }
         const rooms = await db.rooms.where("projectUuid").equals(projectId).sortBy("order");
         const works = await db.works.where("projectUuid").equals(projectId).toArray();
+        const taxLabel = t(`tax.${project.taxType}`);
         const data = buildEstimatePdfData({
           documentDate: documentDateFor(project),
           contractor: profile,
           project: { name: project.name, address: project.address, clientName: project.clientName },
-          rooms: projectPdfRooms(rooms, works, prices),
-          labeler: PDF_LABELER,
+          rooms: projectPdfRooms(project, rooms, works, prices),
+          labeler: projectLabeler(project),
           editedSuffix: "(edited)",
+          currency: project.currency,
+          formatLocale: project.formatLocale,
+          taxLabel,
         });
         setDraft(data.draft);
         // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).

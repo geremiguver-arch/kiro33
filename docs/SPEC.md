@@ -1,30 +1,39 @@
 # SmetaMaster — Build Spec
 
-Sources: TZ_SmetaMaster.docx (rev 1.2, 2026-12-18), supplementary TZ PDF v1.0,
-SmetaMaster_Dossier (REUSE_MATRIX.md, TECHNICAL_ANALYSIS.md), donor sources
-(QuickQuote, BuildVision, EstimatorSuite, OpenConstructionERP — selective use).
-Status: stages 1–4 complete — the MVP (core, UI, PDF, backup, offline PWA).
+Sources: TZ_SmetaMaster.docx (rev 1.2, 2026-12-18) — the governing document,
+supplementary TZ PDF v1.0, SmetaMaster_Dossier (REUSE_MATRIX.md,
+TECHNICAL_ANALYSIS.md), donor sources (QuickQuote, BuildVision, EstimatorSuite,
+OpenConstructionERP — selective use). Priority order per supplementary TZ §2:
+main TZ first, then the dossier. Status: stages 1–4 complete (core, UI, PDF,
+backup, offline PWA); v2 stage 1 adds regions US/UA/RU/PL, the tax engine and
+the per-project regional snapshot per TZ rev 1.2 (§6.2, §11 stages 2/4,
+F-14, REG-DATA, DEC-07). The earlier build followed the then-locked "US only,
+no tax" restriction; rev 1.2 supersedes it — acceptance (APP_REVIEW.md)
+returned the build on exactly this point, and the core was kept.
 
 ## Locked decisions
 
 | Decision | Value |
 |---|---|
-| Market MVP | US only: USD, imperial units, en-US |
-| Tax engine | **None.** No VAT/sales-tax code in the core. Totals = materials + equipment + labor + delivery + lifting + other ± markup/discount. Sales tax can only be added later as an explicit engine or a manual line |
+| Markets MVP (rev 1.2 §1, §6.2) | US — default region; UA, RU, PL fully supported from the first version: currencies USD/UAH/RUB/PLN, catalogs, units, taxes |
+| Region registry (F-14, REG-DATA) | Versioned registry (`src/data/regions.ts`): region → currency, defaultUnitSystem, formatLocale (en-US/uk-UA/ru-RU/pl-PL), taxType, defaultTaxRatePct (or null), allowedTaxModes, defaultTaxModeOnEnable, catalogId, rateCheckedAt/rateSource. Region NEVER derives from the UI language (REG-T-US): a pl-PL or es-US UI stays region US; a new device always starts US |
+| Project snapshot (DATA-02, REG-DATA) | The project copies region, currency, unit system, format locale and tax profile at creation (schema v3). A settings region change affects NEW projects only; saved projects keep their region/currency/units/tax — no conversion, no currency-symbol rewrite |
+| Unit systems (F-14, N-01) | Imperial (ft/in/lb, US demo sizes) and metric (m/mm/kg, 0.90×2.10 m doors); the system rides on the project snapshot, conversions go through the exact factor table once |
+| Tax engine (§6.2) | `src/core/tax.ts`: modes NONE (default) / EXCLUSIVE / INCLUSIVE; US SALES_TAX (NONE/EXCLUSIVE), UA/RU/PL VAT (all three modes). Rate set on the document by the user, confirmed before it applies; null rate ≠ explicit 0% ≠ NONE — an active mode without a rate makes the tax total incomplete. Tax computed after discounts over post-discount line bases; final = docNet + tax only for EXCLUSIVE, INCLUSIVE shows the tax "included". Localized tax name in UI and PDF. Proposed rates (UA 20%, RU 22% from 01.01.2026 [S09], PL 23%) are starting configurations, not tax liability; 20% RU is a test configuration only |
 | Architecture | No server. Client-only offline PWA. No Next.js / Prisma / PostgreSQL / Docker / cloud sync |
-| Stack | Vite + React 18 + TypeScript (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) + Dexie 4 (schema only at stage 1) + Vitest |
-| Computation units | SI core (m, m², m³, kg, L); imperial input/output with exact rational factors (N-01) |
-| Money | Integer minor units (cents) on `bigint`; half-up rounding once per line; no binary float in money paths (§6) |
+| Stack | Vite + React 18 + TypeScript (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) + Dexie 4 + Vitest |
+| Computation units | SI core (m, m², m³, kg, L); imperial and metric input/output with exact rational factors (N-01) |
+| Money | Integer minor units on `bigint` for every currency (all four MVP currencies have 2 minor digits); half-up rounding once per line; largest-remainder allocation; no binary float in money paths (§6) |
 | Geometry | One function (`computeRoomGeometry`); calculators consume `wallNetM2` and never repeat deductions (GEO-03) |
-| Licensing | AGPL OpenConstructionERP and unlicensed Building_Calculator: ideas only. MIT code (BuildVision, EstimatorSuite): port with copyright/notices and recorded changes. QuickQuote: license not stated in the dossier — minimal adaptation with provenance record |
+| Licensing | AGPL OpenConstructionERP and unlicensed Building_Calculator: ideas only. MIT code (BuildVision, EstimatorSuite): port with copyright/notices and recorded changes. QuickQuote (DEC-07): customer-owned code, all rights confirmed by the customer — transfer allowed per §13.2 without license restrictions |
 
 ## Layout
 
 ```
-src/core/       pure domain: rational, units, money, geometry, calc (no React)
-src/app/        React UI (stage-1 demo surface)
-src/data/       US defaults, Dexie schema (declared, not yet wired)
-src/i18n/       typed en-US resources (I18N-01 subset)
+src/core/       pure domain: rational, units, money, tax, geometry, calc (no React)
+src/app/        React UI, formatting per regional snapshot, workflow bridge
+src/data/       region registry, US defaults + metric defaults, Dexie schema (v3)
+src/i18n/       typed en-US resources (I18N-01 subset; es/ru/pl arrive with their locales)
 docs/           this spec + formula provenance journal
 ```
 
@@ -43,6 +52,13 @@ docs/           this spec + formula provenance journal
   `allocateLargestRemainder` (parts always sum exactly; ties by lineId ASCII
   ascending), document uplift `MARKUP → M(S×p)` / `MARGIN → M(S/(1−p))−S`
   (margin < 100% enforced), document discount `min(base, …)` with clamp flag.
+  Currency-agnostic: every amount is minor units of the project's currency;
+  display formatting lives in `src/app/model/format.ts` (deterministic
+  grouping/decimal separators per formatLocale — the "Intl or an equivalent"
+  option of I18N-01).
+- **tax.ts** — `applyTax` (§6.2): EXCLUSIVE `M(base × rate/100)`, INCLUSIVE
+  `M(base × rate/(100+rate))`, NONE → 0; per-line decomposition by the same
+  largest-remainder rules; null rate → null total (incomplete), never 0.
 - **geometry.ts** — GEO-01…GEO-03: per-wall panorama, quick-entry door/window
   groups (US demo sizes 36×80 in / 48×36 in), per-wall raw areas,
   `wallNet = max(0, rawNet)`, warnings `OPENINGS_EXCEED_AREA`,
@@ -89,7 +105,7 @@ Assumptions, in force until a datasheet says otherwise:
 4. Without the required parameters the grout line is explicitly incomplete
    (N-04) — no «universal density» is substituted.
 
-## Tests (Vitest, 96 passing)
+## Tests (Vitest, 187 passing)
 
 Stage 1:
 
@@ -132,25 +148,57 @@ not extend the MVP automatically (supplementary TZ §7).
 
 ## Out of scope at stage 2
 
-Form UI for tile, persistence flows, PDF, backup, service worker, tax
-engine, other locales, EL/PA/HV/PS calculators. Dexie schema stays declared.
+Form UI for tile, persistence flows, PDF, backup, service worker, EL/PA/HV/PS
+calculators.
+
+## v2 stage 1 — regions, tax engine, project currency (DEV_FIXES 2, 3, 4, 7)
+
+- **Region registry** — `src/data/regions.ts` (F-14 contract: region, currency,
+  defaultUnitSystem, formatLocale, taxType, defaultTaxRatePct, allowedTaxModes,
+  defaultTaxModeOnEnable, catalogId, rateCheckedAt, rateSource). Region and
+  language are independent by construction — the registry lookup takes no
+  locale parameter (REG-T-US).
+- **Tax engine** — `src/core/tax.ts` + tax fields in `EstimateSummary`
+  (taxType/taxMode/taxTotalMinor/taxIncluded/totalMinor). Tax UI on the project
+  screen: mode limited by `allowedTaxModes`, editable rate with a confirmation
+  dialog, prefill from the regional proposal, "incomplete" state when the rate
+  is missing (§6.2).
+- **Unit-aware records** — schema v3: the project snapshot carries the regional
+  contract; room/opening records gain optional metric fields; work params are a
+  discriminated union (`unitSystem: "imperial" | "metric"`) so a saved project
+  always recomputes in its own system. Legacy US records need no data migration
+  (imperial is the default reading; tax defaults backfilled by the v3 upgrade).
+- **Multi-currency display** — `formatProjectMoney` renders minor units in the
+  project's currency and formatLocale; PDF lines, totals and the tax row use
+  the same snapshot.
+- **Tests added**: tax.test.ts (FIN-T07-US 59.73/783.73; NONE vs 0% vs missing
+  rate; INCLUSIVE REG-T-UA 1200→200, REG-T-PL 123→23; RU 20% test config),
+  regions.test.ts (REG-T-US/UA/RU/PL registry scenarios, UA 20/RU 22/PL 23
+  proposals), workflow-regions.test.ts (PL-T05-UA 3850→770→4620 UAH and
+  TI-T06-PL 1640→377.20→2017.20 / 8%→1771.20 PLN through `estimateFromRecords`
+  with metric rooms; FIN-T05 102 500 − 5% = 97 375 RUB over 3 rooms + delivery;
+  FIN-T01…T03 RUB scenarios; project-snapshot persistence when the settings
+  region changes). The 133 pre-existing tests are untouched and pass verbatim:
+  GEO-T01…05, plaster 720/792/27, US-01.
 
 ## Stage 4 — PDF, share, backup, offline PWA (OD-2 finalization)
 
 - **PDF (F-08, §9.2 OUT-01)** — `src/pdf/`. Generation is on-device only;
   US Letter (612×792 pt). Chosen: **pdf-lib** (MIT) on the standard base-14
   Helvetica faces — MVP content is en-US/ASCII, so no font binary ships and
-  no network request is made; the TZ's embedded-cyrillic-font requirement
-  returns with the non-English locales (R1+). The pure builder
+  no network request is made; the embedded-cyrillic-font requirement returns
+  with the non-English locales (v2 stage 3, DEV_FIXES 5). The pure builder
   (`estimatePdfData.ts`) maps screen structures (effective lines + core
   summary) to document data; the renderer only draws. Identity is enforced
   by test: serialized snapshot → PDF data → compared with the core summary.
   Groups (materials/equipment/labor/delivery/lifting/other), per-work and
-  per-group totals, markup, discount, document total; an unknown price
-  renders as "—" (N-04), a manually fixed line carries "(edited)" (F-11),
-  and unconfirmed warnings, core errors or unevaluated lines make the whole
-  document a **Draft** with the marking on every page. Filename
-  `smeta-YYYY-MM-DD-<short-id>.pdf`; empty profile fields are hidden.
+  per-group totals, markup, discount, tax (localized name, "before tax" and
+  included marking per §6.2), document total; money renders in the project's
+  currency/locale snapshot; an unknown price renders as "—" (N-04), a manually
+  fixed line carries "(edited)" (F-11), and unconfirmed warnings, core errors
+  or unevaluated lines make the whole document a **Draft** with the marking on
+  every page. Filename `smeta-YYYY-MM-DD-<short-id>.pdf`; empty profile fields
+  are hidden.
 - **Share (F-10)** — `src/app/share.ts`: Web Share API with files behind an
   injectable `FileSharer`; `canShare({files})` gates it, download is the
   fallback, `AbortError` ends the flow with no second action, any other
