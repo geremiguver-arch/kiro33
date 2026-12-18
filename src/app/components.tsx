@@ -4,9 +4,9 @@
  * resources; no component holds hardcoded copy.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t, type MessageKey } from "../i18n";
-import { parseUserNumber } from "../core/units";
+import { parseCountInput, parseUserNumber, type CountErrorCode } from "../core/units";
 import { formatMinor } from "./model/workflow";
 import type { TraceStep } from "../core/calc";
 
@@ -59,6 +59,69 @@ export function NumField({ label, value, onChange, maxDecimals = 3, error }: Num
       />
       {(invalid || error) && (
         <span className="field-error">{error ?? t("room.dimensionError")}</span>
+      )}
+    </label>
+  );
+}
+
+/** Maps a strict count-parse error to its localized message. */
+const COUNT_ERROR_KEYS: Record<CountErrorCode, MessageKey> = {
+  EMPTY: "input.errorEmpty",
+  NOT_A_NUMBER: "input.errorNotANumber",
+  NOT_AN_INTEGER: "input.errorNotAnInteger",
+  NEGATIVE: "input.errorNegative",
+  OUT_OF_RANGE: "input.errorOutOfRange",
+};
+
+interface CountFieldProps {
+  label: string;
+  value: number | null;
+  min?: number;
+  max: number;
+  /** Empty input commits null instead of an error (e.g. the manual beacon count off-switch). */
+  allowEmpty?: boolean;
+  onValue: (value: number | null) => void;
+}
+
+/**
+ * Whole-number input with the strict count validation: invalid input stays
+ * visible with a localized error and is never committed — no silent
+ * Math.max/Math.trunc coercion.
+ */
+export function CountField({ label, value, min = 0, max, allowEmpty = false, onValue }: CountFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const displayed = draft ?? (value === null ? "" : String(value));
+  const parsed = parseCountInput(displayed, min, max);
+  const emptyAllowed = draft !== null && draft.trim() === "" && allowEmpty;
+  const parseError = emptyAllowed || parsed.ok ? null : parsed.error;
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={displayed}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (allowEmpty && raw.trim() === "") {
+            setDraft(null);
+            onValue(null);
+            return;
+          }
+          const parsed = parseCountInput(raw, min, max);
+          if (parsed.ok) {
+            setDraft(null);
+            onValue(parsed.value);
+          } else {
+            setDraft(raw);
+          }
+        }}
+        className={parseError !== null ? "invalid" : undefined}
+      />
+      {parseError !== null && (
+        <span className="field-error">
+          {parseError.code === "OUT_OF_RANGE" ? t(COUNT_ERROR_KEYS[parseError.code], { min, max }) : t(COUNT_ERROR_KEYS[parseError.code])}
+        </span>
       )}
     </label>
   );
@@ -139,6 +202,78 @@ export function Select<T extends string>({
         ))}
       </select>
     </label>
+  );
+}
+
+/**
+ * The one confirmation dialog (stage 2): replaces window.confirm everywhere.
+ * Localized buttons, focus trap with focus returned to the trigger, Esc and
+ * backdrop click cancel, aria-modal dialog semantics. Follows the
+ * inline-confirm pattern of the project list.
+ */
+export function ConfirmDialog({
+  message,
+  danger = false,
+  onConfirm,
+  onCancel,
+}: {
+  message: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Focus the dialog on open; return focus to the trigger on unmount.
+  useEffect(() => {
+    const trigger = document.activeElement as HTMLElement | null;
+    confirmButtonRef.current?.focus();
+    return () => trigger?.focus();
+  }, []);
+
+  const handleKeyDown = (event: React.KeyboardEvent): void => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+      return;
+    }
+    // Focus trap: only the two dialog buttons are focusable.
+    if (event.key !== "Tab" || dialogRef.current === null) return;
+    const focusables = dialogRef.current.querySelectorAll<HTMLElement>("button");
+    if (focusables.length === 0) return;
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div className="dialog-backdrop" onClick={onCancel}>
+      <div
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        ref={dialogRef}
+        onKeyDown={handleKeyDown}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="dialog-message">{message}</p>
+        <div className="row-actions">
+          <button type="button" className={`btn ${danger ? "btn-danger" : "btn-primary"}`} ref={confirmButtonRef} onClick={onConfirm}>
+            {t("common.confirm")}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+            {t("common.cancel")}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

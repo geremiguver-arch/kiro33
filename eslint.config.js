@@ -22,6 +22,16 @@ export default tseslint.config(
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
+      // Stage 2: confirmations go through the shared ConfirmDialog component.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.name='confirm'], CallExpression[callee.object.name='window'][callee.property.name='confirm']",
+          message:
+            "Use the shared ConfirmDialog component (src/app/components.tsx) instead of window.confirm — localized buttons, focus management, aria-modal.",
+        },
+      ],
       "no-restricted-globals": [
         "error",
         {

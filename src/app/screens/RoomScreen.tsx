@@ -29,8 +29,13 @@ import {
   type WorkParams,
 } from "../model/workflow";
 import { serializeSnapshot } from "../model/snapshot";
+import { formatMinorPlain } from "../model/format";
+import { LIMITS } from "../../core/units";
 import { WALL_IDS, type WallId } from "../../core/geometry";
-import { BackBar, Button, MoneyField, NumField, SaveStatusBadge, TextField, Toggle, type SaveStatus } from "../components";
+import { BackBar, Button, ConfirmDialog, CountField, MoneyField, NumField, SaveStatusBadge, TextField, Toggle, type SaveStatus } from "../components";
+
+/** Mirrors the layer clamp in readWorkParams (workflow). */
+const LAYERS_MAX = 30;
 
 interface WorkDraft {
   workUuid: string;
@@ -47,6 +52,9 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   const [prices, setPrices] = useState<PriceMap | null>(null);
   const [missing, setMissing] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // Stage 2: the panorama question for a new opening group goes through the
+  // shared ConfirmDialog instead of window.confirm.
+  const [pendingOpeningKind, setPendingOpeningKind] = useState<"door" | "window" | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -114,13 +122,21 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   }
 
   const addOpeningGroup = (kind: "door" | "window"): void => {
+    if (room.panoramicWalls.length > 0) {
+      setPendingOpeningKind(kind);
+      return;
+    }
+    createOpeningGroup(kind, false);
+  };
+
+  const createOpeningGroup = (kind: "door" | "window", confirmedOutsidePanorama: boolean): void => {
     // Demo opening sizes per region profile (GEO-02): US 36×80/48×36 in,
     // metric regions 0.90×2.10 m / 2.00×1.50 m.
     // GEO-02 (v2): with a panorama present the user is asked right away
     // whether the unassigned opening sits outside it; the answer persists on
     // the group and can be changed later in the group editor.
-    const confirmedOutsidePanorama =
-      room.panoramicWalls.length > 0 ? window.confirm(t("room.openingConfirmDialog")) : false;
+    // Both dialog answers create the group; confirm marks it outside the
+    // panorama, cancel keeps it unconfirmed (the hint stays visible).
     const group: OpeningGroupData = metric
       ? {
           id: uuid(),
@@ -251,10 +267,11 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
               .filter((g) => g.kind === kind)
               .map((group) => (
                 <div key={group.id} className="card opening-group">
-                  <NumField
+                  <CountField
                     label={t("room.count")}
-                    value={String(group.count)}
-                    onChange={(v) => patchOpeningGroup(group.id, { count: Math.max(0, Math.trunc(Number(v) || 0)) })}
+                    value={group.count}
+                    max={LIMITS.DISCRETE_MAX}
+                    onValue={(count) => patchOpeningGroup(group.id, { count: count ?? 0 })}
                   />
                   {metric ? (
                     <>
@@ -364,6 +381,20 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
           {t("result.title")}
         </a>
       </div>
+
+      {pendingOpeningKind !== null && (
+        <ConfirmDialog
+          message={t("room.openingConfirmDialog")}
+          onConfirm={() => {
+            createOpeningGroup(pendingOpeningKind, true);
+            setPendingOpeningKind(null);
+          }}
+          onCancel={() => {
+            createOpeningGroup(pendingOpeningKind, false);
+            setPendingOpeningKind(null);
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -424,7 +455,7 @@ function ImperialPlasterEditor({
       <h3>{t("work.main")}</h3>
       <div className="field-grid">
         <NumField label={t("work.thicknessIn")} value={params.thicknessIn} onChange={(v) => onParams({ ...params, thicknessIn: v })} />
-        <NumField label={t("work.layers")} value={String(params.layers)} onChange={(v) => onParams({ ...params, layers: Math.max(1, Math.trunc(Number(v) || 1)) })} />
+        <CountField label={t("work.layers")} value={params.layers} min={1} max={LAYERS_MAX} onValue={(layers) => onParams({ ...params, layers: layers ?? 1 })} />
         <NumField label={t("work.rateLbFt2In")} value={params.rateLbPerFt2PerIn} onChange={(v) => onParams({ ...params, rateLbPerFt2PerIn: v })} />
         <NumField label={t("work.bagLb")} value={params.bagLb} onChange={(v) => onParams({ ...params, bagLb: v })} />
         <NumField label={t("work.reservePct")} value={params.reservePct} onChange={(v) => onParams({ ...params, reservePct: v })} maxDecimals={2} />
@@ -437,7 +468,7 @@ function ImperialPlasterEditor({
       {params.primer.enabled && (
         <div className="field-grid">
           <NumField label={t("work.primerRate")} value={params.primer.rateGalPer100Ft2} onChange={(v) => onParams({ ...params, primer: { ...params.primer, rateGalPer100Ft2: v } })} />
-          <NumField label={t("work.primerLayers")} value={String(params.primer.layers)} onChange={(v) => onParams({ ...params, primer: { ...params.primer, layers: Math.max(1, Math.trunc(Number(v) || 1)) } })} />
+          <CountField label={t("work.primerLayers")} value={params.primer.layers} min={1} max={LAYERS_MAX} onValue={(layers) => onParams({ ...params, primer: { ...params.primer, layers: layers ?? 1 } })} />
           <NumField label={t("work.primerPackL")} value={params.primer.packL} onChange={(v) => onParams({ ...params, primer: { ...params.primer, packL: v } })} />
         </div>
       )}
@@ -449,10 +480,12 @@ function ImperialPlasterEditor({
           <NumField label={t("work.beaconStepIn")} value={params.beacons.stepIn} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, stepIn: v } })} />
           <NumField label={t("work.beaconLengthFt")} value={params.beacons.lengthFt} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, lengthFt: v } })} />
           <NumField label={t("work.reservePct")} value={params.beacons.reservePct} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, reservePct: v } })} maxDecimals={2} />
-          <NumField
+          <CountField
             label={t("work.beaconManual")}
-            value={params.beacons.manualCount === null ? "" : String(params.beacons.manualCount)}
-            onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, manualCount: v === "" ? null : Math.max(0, Math.trunc(Number(v) || 0)) } })}
+            value={params.beacons.manualCount}
+            max={LIMITS.DISCRETE_MAX}
+            allowEmpty
+            onValue={(manualCount) => onParams({ ...params, beacons: { ...params.beacons, manualCount } })}
           />
         </div>
       )}
@@ -524,7 +557,7 @@ function MetricPlasterEditor({
       <h3>{t("work.main")}</h3>
       <div className="field-grid">
         <NumField label={t("work.thicknessMm")} value={params.thicknessMm} onChange={(v) => onParams({ ...params, thicknessMm: v })} />
-        <NumField label={t("work.layers")} value={String(params.layers)} onChange={(v) => onParams({ ...params, layers: Math.max(1, Math.trunc(Number(v) || 1)) })} />
+        <CountField label={t("work.layers")} value={params.layers} min={1} max={LAYERS_MAX} onValue={(layers) => onParams({ ...params, layers: layers ?? 1 })} />
         <NumField label={t("work.rateKgM2Mm")} value={params.rateKgPerM2PerMm} onChange={(v) => onParams({ ...params, rateKgPerM2PerMm: v })} />
         <NumField label={t("work.bagKg")} value={params.bagKg} onChange={(v) => onParams({ ...params, bagKg: v })} />
         <NumField label={t("work.reservePct")} value={params.reservePct} onChange={(v) => onParams({ ...params, reservePct: v })} maxDecimals={2} />
@@ -542,7 +575,7 @@ function MetricPlasterEditor({
       {params.primer.enabled && (
         <div className="field-grid">
           <NumField label={t("work.primerRateL")} value={params.primer.rateLPerM2} onChange={(v) => onParams({ ...params, primer: { ...params.primer, rateLPerM2: v } })} />
-          <NumField label={t("work.primerLayers")} value={String(params.primer.layers)} onChange={(v) => onParams({ ...params, primer: { ...params.primer, layers: Math.max(1, Math.trunc(Number(v) || 1)) } })} />
+          <CountField label={t("work.primerLayers")} value={params.primer.layers} min={1} max={LAYERS_MAX} onValue={(layers) => onParams({ ...params, primer: { ...params.primer, layers: layers ?? 1 } })} />
           <NumField label={t("work.primerPackL")} value={params.primer.packL} onChange={(v) => onParams({ ...params, primer: { ...params.primer, packL: v } })} />
         </div>
       )}
@@ -554,10 +587,12 @@ function MetricPlasterEditor({
           <NumField label={t("work.beaconStepM")} value={params.beacons.stepM} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, stepM: v } })} />
           <NumField label={t("work.beaconLengthM")} value={params.beacons.lengthM} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, lengthM: v } })} />
           <NumField label={t("work.reservePct")} value={params.beacons.reservePct} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, reservePct: v } })} maxDecimals={2} />
-          <NumField
+          <CountField
             label={t("work.beaconManual")}
-            value={params.beacons.manualCount === null ? "" : String(params.beacons.manualCount)}
-            onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, manualCount: v === "" ? null : Math.max(0, Math.trunc(Number(v) || 0)) } })}
+            value={params.beacons.manualCount}
+            max={LIMITS.DISCRETE_MAX}
+            allowEmpty
+            onValue={(manualCount) => onParams({ ...params, beacons: { ...params.beacons, manualCount } })}
           />
         </div>
       )}
@@ -653,7 +688,7 @@ function ImperialTileEditor({
             {s.glueEnabled && (
               <div className="field-grid">
                 <NumField label={t("work.glueRate")} value={s.glueRateLbPerFt2} onChange={(v) => patch({ glueRateLbPerFt2: v })} />
-                <NumField label={t("work.glueLayers")} value={String(s.glueLayers)} onChange={(v) => patch({ glueLayers: Math.max(1, Math.trunc(Number(v) || 1)) })} />
+                <CountField label={t("work.glueLayers")} value={s.glueLayers} min={1} max={LAYERS_MAX} onValue={(glueLayers) => patch({ glueLayers: glueLayers ?? 1 })} />
                 <NumField label={t("work.glueBagLb")} value={s.glueBagLb} onChange={(v) => patch({ glueBagLb: v })} />
               </div>
             )}
@@ -695,11 +730,11 @@ function ImperialTileEditor({
 
       <h3>{t("work.extras")}</h3>
       <div className="field-grid">
-        <NumField label={`${t("work.holes")} — ${t("room.count")}`} value={String(params.extras.holesCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, holesCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <CountField label={`${t("work.holes")} — ${t("room.count")}`} value={params.extras.holesCount} max={LIMITS.DISCRETE_MAX} onValue={(holesCount) => onParams({ ...params, extras: { ...params.extras, holesCount: holesCount ?? 0 } })} />
         <NumField label={t("work.priceEach")} value={params.extras.holesPriceMinor === null ? "" : minorToDollar(params.extras.holesPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, holesPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
-        <NumField label={`${t("work.corners")} — ${t("room.count")}`} value={String(params.extras.cornersCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cornersCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <CountField label={`${t("work.corners")} — ${t("room.count")}`} value={params.extras.cornersCount} max={LIMITS.DISCRETE_MAX} onValue={(cornersCount) => onParams({ ...params, extras: { ...params.extras, cornersCount: cornersCount ?? 0 } })} />
         <NumField label={t("work.priceEach")} value={params.extras.cornersPriceMinor === null ? "" : minorToDollar(params.extras.cornersPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cornersPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
-        <NumField label={`${t("work.cuts")} — ${t("room.count")}`} value={String(params.extras.cutsCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cutsCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <CountField label={`${t("work.cuts")} — ${t("room.count")}`} value={params.extras.cutsCount} max={LIMITS.DISCRETE_MAX} onValue={(cutsCount) => onParams({ ...params, extras: { ...params.extras, cutsCount: cutsCount ?? 0 } })} />
         <NumField label={t("work.priceEach")} value={params.extras.cutsPriceMinor === null ? "" : minorToDollar(params.extras.cutsPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cutsPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
       </div>
       <p className="muted">{t("work.pricesNote")}</p>
@@ -740,7 +775,7 @@ function MetricTileEditor({
             {s.glueEnabled && (
               <div className="field-grid">
                 <NumField label={t("work.glueRateKg")} value={s.glueRateKgPerM2} onChange={(v) => patch({ glueRateKgPerM2: v })} />
-                <NumField label={t("work.glueLayers")} value={String(s.glueLayers)} onChange={(v) => patch({ glueLayers: Math.max(1, Math.trunc(Number(v) || 1)) })} />
+                <CountField label={t("work.glueLayers")} value={s.glueLayers} min={1} max={LAYERS_MAX} onValue={(glueLayers) => patch({ glueLayers: glueLayers ?? 1 })} />
                 <NumField label={t("work.glueBagKg")} value={s.glueBagKg} onChange={(v) => patch({ glueBagKg: v })} />
               </div>
             )}
@@ -782,11 +817,11 @@ function MetricTileEditor({
 
       <h3>{t("work.extras")}</h3>
       <div className="field-grid">
-        <NumField label={`${t("work.holes")} — ${t("room.count")}`} value={String(params.extras.holesCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, holesCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <CountField label={`${t("work.holes")} — ${t("room.count")}`} value={params.extras.holesCount} max={LIMITS.DISCRETE_MAX} onValue={(holesCount) => onParams({ ...params, extras: { ...params.extras, holesCount: holesCount ?? 0 } })} />
         <NumField label={t("work.priceEach")} value={params.extras.holesPriceMinor === null ? "" : minorToDollar(params.extras.holesPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, holesPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
-        <NumField label={`${t("work.corners")} — ${t("room.count")}`} value={String(params.extras.cornersCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cornersCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <CountField label={`${t("work.corners")} — ${t("room.count")}`} value={params.extras.cornersCount} max={LIMITS.DISCRETE_MAX} onValue={(cornersCount) => onParams({ ...params, extras: { ...params.extras, cornersCount: cornersCount ?? 0 } })} />
         <NumField label={t("work.priceEach")} value={params.extras.cornersPriceMinor === null ? "" : minorToDollar(params.extras.cornersPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cornersPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
-        <NumField label={`${t("work.cuts")} — ${t("room.count")}`} value={String(params.extras.cutsCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cutsCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <CountField label={`${t("work.cuts")} — ${t("room.count")}`} value={params.extras.cutsCount} max={LIMITS.DISCRETE_MAX} onValue={(cutsCount) => onParams({ ...params, extras: { ...params.extras, cutsCount: cutsCount ?? 0 } })} />
         <NumField label={t("work.priceEach")} value={params.extras.cutsPriceMinor === null ? "" : minorToDollar(params.extras.cutsPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cutsPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
       </div>
       <p className="muted">{t("work.pricesNote")}</p>
@@ -794,8 +829,9 @@ function MetricTileEditor({
   );
 }
 
+/** Price input display via the shared bigint formatter — no float division. */
 function minorToDollar(minor: number): string {
-  return (minor / 100).toFixed(2);
+  return formatMinorPlain(BigInt(minor));
 }
 
 function dollarToMinor(raw: string): number | null {

@@ -104,6 +104,44 @@ export function parseUserNumber(raw: string, maxDecimals: number): ParseResult {
   return { ok: true, value: fromDecimalString(s) };
 }
 
+/**
+ * Strict integer (count) input per the stage-2 review: the same strict path
+ * as parseUserNumber but integer-only. "abc", "1e3", "2.5", "-5" and ""
+ * are rejected with a machine-readable code (UI maps codes to i18n
+ * messages); only whole numbers within [min, max] parse. No silent
+ * Math.max/Math.trunc coercion — invalid input never becomes a value.
+ */
+export type CountErrorCode =
+  | "EMPTY"
+  | "NOT_A_NUMBER"
+  | "NOT_AN_INTEGER"
+  | "NEGATIVE"
+  | "OUT_OF_RANGE";
+
+export type CountError = { readonly code: CountErrorCode; readonly message: string };
+export type CountParseResult =
+  | { readonly ok: true; readonly value: number }
+  | { readonly ok: false; readonly error: CountError };
+
+export function parseCountInput(raw: string, min: number, max: number): CountParseResult {
+  const s = raw.trim();
+  if (s === "") return countErr("EMPTY", "value is empty");
+  if (!/^\d+$/.test(s)) {
+    if (/^-\d+$/.test(s)) return countErr("NEGATIVE", "negative counts are not accepted");
+    if (/^\d+\.\d*$/.test(s) || /^-\d+\.\d*$/.test(s)) return countErr("NOT_AN_INTEGER", "a whole number is required");
+    return countErr("NOT_A_NUMBER", "value is not a number");
+  }
+  const value = Number(s);
+  if (!Number.isFinite(value) || value > max || value < min) {
+    return countErr("OUT_OF_RANGE", `value must be between ${min} and ${max}`);
+  }
+  return { ok: true, value };
+}
+
+function countErr(code: CountErrorCode, message: string): CountParseResult {
+  return { ok: false, error: { code, message } };
+}
+
 function err(code: InputErrorCode, message: string): ParseResult {
   return { ok: false, error: { code, message } };
 }

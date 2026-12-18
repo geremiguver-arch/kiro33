@@ -36,7 +36,7 @@ import { BackupCryptoError, decryptBackupJson, encryptBackupJson, isEncryptedBac
 import { formatBytes } from "../model/format";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
-import { BottomNav, Button, SaveStatusBadge, TextField, type SaveStatus } from "../components";
+import { BottomNav, Button, ConfirmDialog, SaveStatusBadge, TextField, type SaveStatus } from "../components";
 
 const READINESS_KEYS: Record<OfflineReadiness, "settings.offlineReady" | "settings.offlinePreparing" | "settings.offlineUnsupported"> = {
   ready: "settings.offlineReady",
@@ -87,6 +87,8 @@ export function SettingsScreen() {
   const [encryptedJson, setEncryptedJson] = useState<string | null>(null);
   const [importPassword, setImportPassword] = useState("");
   const [decrypting, setDecrypting] = useState(false);
+  // Stage 2: import confirmations go through the shared ConfirmDialog.
+  const [pendingImport, setPendingImport] = useState<null | "add" | "replace">(null);
 
   useEffect(() => {
     void loadProfile().then(setProfile);
@@ -205,13 +207,15 @@ export function SettingsScreen() {
     }
   }
 
-  async function importCopies(): Promise<void> {
+  function requestImportCopies(): void {
     if (preview === null) return;
     // Explicit confirmation (§9.3): the user must see that COPIES are created.
-    if (!window.confirm(t("backup.confirmAdd", { projects: preview.info.projectCount }))) {
-      setBackupNote(t("pdf.cancelled"));
-      return;
-    }
+    setPendingImport("add");
+  }
+
+  async function importCopies(): Promise<void> {
+    if (preview === null) return;
+    setPendingImport(null);
     setImporting(true);
     try {
       const result = await importBackupAdditive(preview.backup);
@@ -224,14 +228,16 @@ export function SettingsScreen() {
     }
   }
 
-  async function importReplace(): Promise<void> {
+  function requestImportReplace(): void {
     if (preview === null) return;
     // Explicit confirmation (§9.3): warns about data loss and offers a
     // backup of the current data first; the file itself is unencrypted.
-    if (!window.confirm(t("backup.confirmReplace"))) {
-      setBackupNote(t("pdf.cancelled"));
-      return;
-    }
+    setPendingImport("replace");
+  }
+
+  async function importReplace(): Promise<void> {
+    if (preview === null) return;
+    setPendingImport(null);
     setImporting(true);
     try {
       await importBackup(preview.backup);
@@ -431,10 +437,10 @@ export function SettingsScreen() {
             <p className="muted">{t("backup.previewAddNote")}</p>
             <p className="warning">{t("backup.unencrypted")}</p>
             <div className="row-actions">
-              <Button disabled={importing || !preview.info.integrityValid} onClick={() => void importCopies()}>
+              <Button disabled={importing || !preview.info.integrityValid} onClick={requestImportCopies}>
                 {t("backup.importAdd")}
               </Button>
-              <Button kind="danger" disabled={importing} onClick={() => void importReplace()}>
+              <Button kind="danger" disabled={importing} onClick={requestImportReplace}>
                 {t("backup.importReplace")}
               </Button>
               <Button kind="secondary" disabled={importing} onClick={() => setPreview(null)}>
@@ -444,6 +450,22 @@ export function SettingsScreen() {
           </div>
         )}
       </section>
+
+      {pendingImport !== null && preview !== null && (
+        <ConfirmDialog
+          danger={pendingImport === "replace"}
+          message={
+            pendingImport === "add"
+              ? t("backup.confirmAdd", { projects: preview.info.projectCount })
+              : t("backup.confirmReplace")
+          }
+          onConfirm={() => void (pendingImport === "add" ? importCopies() : importReplace())}
+          onCancel={() => {
+            setPendingImport(null);
+            setBackupNote(t("pdf.cancelled"));
+          }}
+        />
+      )}
 
       <BottomNav current="settings" />
     </main>

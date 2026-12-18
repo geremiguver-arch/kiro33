@@ -3,7 +3,28 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatBytes } from "./format";
+import { formatBytes, formatMinorPlain } from "./format";
+
+describe("formatMinorPlain (v3 stage 2: no float in money paths)", () => {
+  it("renders exact major.minor from integer minor units", () => {
+    expect(formatMinorPlain(0n)).toBe("0.00");
+    expect(formatMinorPlain(1n)).toBe("0.01");
+    expect(formatMinorPlain(99n)).toBe("0.99");
+    expect(formatMinorPlain(123456n)).toBe("1234.56");
+  });
+
+  it("renders negatives without float rounding", () => {
+    expect(formatMinorPlain(-123456n)).toBe("-1234.56");
+    expect(formatMinorPlain(-1n)).toBe("-0.01");
+  });
+
+  it("is exact at and beyond 2^53 minor units (the float-precision boundary)", () => {
+    // 2^53 = 9007199254740992 minor → 90071992547409.92 major.
+    expect(formatMinorPlain(9007199254740992n)).toBe("90071992547409.92");
+    expect(formatMinorPlain(12345678901234567n)).toBe("123456789012345.67");
+    expect(formatMinorPlain(10n ** 15n)).toBe("10000000000000.00");
+  });
+});
 
 describe("formatBytes (v3 storage estimate)", () => {
   it("renders the unit ladder", () => {

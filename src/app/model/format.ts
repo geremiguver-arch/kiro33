@@ -57,6 +57,19 @@ export function formatProjectMoney(value: MinorUnit | null, currency: CurrencyCo
 }
 
 /**
+ * Integer minor units → plain decimal major string ("1234.56") for price
+ * input fields: exact bigint arithmetic, no float division — correct for
+ * any magnitude including ≥ 2^53 minor units.
+ */
+export function formatMinorPlain(value: MinorUnit): string {
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const major = abs / 100n;
+  const minor = (abs % 100n).toString().padStart(2, "0");
+  return `${negative ? "-" : ""}${major}.${minor}`;
+}
+
+/**
  * Human-readable byte size for the storage estimate (v3). Locale-neutral by
  * design: the number matches the en-US digit shapes used across the app and
  * the unit names are international ("MB", "GB") — no per-locale resource.
