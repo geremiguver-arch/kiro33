@@ -25,7 +25,7 @@ function collectSources(dir: string): string[] {
   return out;
 }
 
-/** Removes // and /* *​/ comments while respecting string literals. */
+/** Removes line comments and block comments while respecting string literals. */
 function stripComments(source: string): string {
   let out = "";
   let i = 0;

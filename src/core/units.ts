@@ -84,10 +84,10 @@ export function parseUserNumber(raw: string, maxDecimals: number): ParseResult {
   const s = raw.trim();
   if (s === "") return err("EMPTY", "value is empty");
   if (/\s/.test(s)) return err("FORBIDDEN_CHARS", "spaces inside the value are not allowed");
-  if (/[^0-9.\-]/.test(s)) {
+  if (/[^0-9.-]/.test(s)) {
     if (/[,;]/.test(s)) return err("GROUP_SEPARATOR", "group separators are not accepted");
     if (/e/i.test(s)) return err("FORBIDDEN_CHARS", "exponent notation is not accepted");
-    if (/[+\-]/.test(s)) return err("FORBIDDEN_CHARS", "a sign other than a leading minus is not allowed");
+    if (/[+-]/.test(s)) return err("FORBIDDEN_CHARS", "a sign other than a leading minus is not allowed");
     return err("NOT_A_NUMBER", "value is not a number");
   }
   if (/\./.test(s)) {

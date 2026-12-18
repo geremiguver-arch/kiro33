@@ -18,7 +18,9 @@ npm run dev      # Vite dev server on http://localhost:5173
 
 ```bash
 npm test         # Vitest suite (core + workflow + persistence + PDF + backup)
-npm run build    # tsc --noEmit + production build into dist/
+npm run lint     # ESLint over src/, public/ and scripts/ (react-hooks, fetch restriction)
+npm run build    # tsc --noEmit + production build into dist/ + precache verification
+npm run check    # lint + build + test — the full gate before a push
 npm run preview  # serve dist/ — the PWA install/offline behavior needs this
 ```
 
@@ -49,8 +51,13 @@ renders the same structures the screen showed, so numbers cannot drift.
 
 ## PWA / offline (§9.1, §9.2)
 
-- `public/sw.js` precaches the app shell and runtime-caches hashed assets;
-  navigations go network-first with a cache fallback.
+- `public/sw.js` precaches the app shell AND the full build output on
+  install: every hashed asset from the Vite build manifest (including the
+  lazily loaded PDF render chunk), icons and fonts. The build injects the
+  list into `dist/sw.js` and `scripts/verify-precache.mjs` (part of
+  `npm run build`) fails the build if anything in `dist/` is missed.
+- "Ready for offline use" appears only after the worker reports that the
+  WHOLE precache list was cached successfully (OFF-01).
 - Updates wait for the user: a notice ("An update is ready" / Reload)
   appears when a new worker is installed; it applies on confirmation.
 - Install to home screen via the browser's Install / Add to Home Screen.
@@ -60,15 +67,34 @@ renders the same structures the screen showed, so numbers cannot drift.
 ## Backup (§9.3)
 
 Settings → Backup: one JSON file with every project, room, work,
-price-list and settings record plus `schemaVersion`. Import validates the
-version (a file from a newer schema is rejected with a clear message) and
-replaces the database in one transaction after confirmation.
+price-list and settings record plus `schemaVersion` and the database
+schema revision (`dbRev`). Import parses and previews the file first
+(projects/rooms/works counts and a referential-integrity check), then
+offers two explicit actions:
+
+- **Import as copies** — every project, room and work is added under a
+  NEW id with all references remapped; prices and settings stay.
+- **Replace everything** — the database is replaced in one transaction
+  after a confirmation that suggests exporting a backup of the current
+  data first.
+
+The file is plain JSON — personal data in it is not encrypted (the UI
+warns about this). Files above the 25 MB import limit, files written by
+a newer app schema (`schemaVersion`/`dbRev`), and files with broken
+internal references are rejected with clear messages.
 
 ## Key decisions
 
-See [docs/SPEC.md](docs/SPEC.md) for the locked decisions (MVP market,
-no tax engine, money and rounding rules) and
+See [docs/SPEC.md](docs/SPEC.md) for the locked decisions (regions and
+tax models, money and rounding rules) and
 [docs/FORMULA_PROVENANCE.md](docs/FORMULA_PROVENANCE.md) for where every
-formula came from and what was changed. PDF rendering uses pdf-lib (MIT);
-content is en-US/ASCII on the standard base-14 fonts, so no font binary
-ships and no network request is made during generation.
+formula came from and what was changed. PDF rendering uses pdf-lib (MIT)
+with the embedded Noto Sans font (SIL OFL 1.1) so ru/pl/es text renders
+with a searchable text layer.
+
+## License
+
+SmetaMaster is proprietary — see [LICENSE](LICENSE). Third-party
+components (npm runtime dependencies, donors' MIT formulas, the Noto
+Sans font) are covered by [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md);
+both files ship in every `dist/` build.
