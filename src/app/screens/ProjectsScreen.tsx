@@ -6,7 +6,8 @@
 import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { db, type ProjectRecord } from "../../data/db";
-import { createProject, deleteProjectCascade, duplicateProject, loadPriceMap, renameProject } from "../../data/repo";
+import { createProject, duplicateProject, loadLastBackupExportAt, loadPriceMap, renameProject, trashProject } from "../../data/repo";
+import { backupReminderOverdue, daysSinceExport } from "../../data/backup";
 import { estimateFromRecords } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
 import { Button, BottomNav } from "../components";
@@ -26,14 +27,21 @@ export function ProjectsScreen() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  /** Full days since the last backup export; undefined while loading, null when never exported. */
+  const [backupDays, setBackupDays] = useState<number | null | undefined>(undefined);
 
   async function refresh(): Promise<void> {
     const prices = await loadPriceMap();
-    const projects = await db.projects.toArray();
+    const projects = (await db.projects.toArray()).filter((project) => project.deletedAt === undefined);
     const data = await Promise.all(
       projects.map(async (project) => {
-        const rooms = await db.rooms.where("projectUuid").equals(project.uuid).toArray();
-        const works = await db.works.where("projectUuid").equals(project.uuid).toArray();
+        // Trash records are invisible everywhere (v3).
+        const rooms = (await db.rooms.where("projectUuid").equals(project.uuid).toArray()).filter(
+          (room) => room.deletedAt === undefined,
+        );
+        const works = (await db.works.where("projectUuid").equals(project.uuid).toArray()).filter(
+          (work) => work.deletedAt === undefined,
+        );
         const roomByUuid = new Map(rooms.map((r) => [r.uuid, r]));
         let total: bigint | null = 0n;
         let unevaluated = false;
@@ -52,6 +60,7 @@ export function ProjectsScreen() {
 
   useEffect(() => {
     void refresh();
+    void loadLastBackupExportAt().then((lastExport) => setBackupDays(daysSinceExport(lastExport, new Date())));
   }, []);
 
   async function handleCreate(): Promise<void> {
@@ -78,6 +87,12 @@ export function ProjectsScreen() {
       <h1>{t("app.title")}</h1>
       <p>{t("app.subtitle")}</p>
       <h2>{t("projects.title")}</h2>
+
+      {backupDays !== undefined && backupReminderOverdue(backupDays) && (
+        <p className="warning" role="status">
+          {backupDays === null ? t("backup.reminderNever") : t("backup.reminder", { count: backupDays })}
+        </p>
+      )}
 
       {rows.length === 0 && (
         <div className="empty">
@@ -122,11 +137,11 @@ export function ProjectsScreen() {
             </div>
           ) : confirmDelete === project.uuid ? (
             <div className="row-actions">
-              <span className="confirm-text">{t("projects.deleteConfirm")}</span>
+              <span className="confirm-text">{t("projects.moveToTrashConfirm")}</span>
               <Button
                 kind="danger"
                 onClick={() => {
-                  void deleteProjectCascade(project.uuid).then(() => {
+                  void trashProject(project.uuid).then(() => {
                     setConfirmDelete(null);
                     void refresh();
                   });

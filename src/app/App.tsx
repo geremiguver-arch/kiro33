@@ -11,6 +11,7 @@ import { ResultScreen } from "./screens/ResultScreen";
 import { PdfScreen } from "./screens/PdfScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { TrashScreen } from "./screens/TrashScreen";
 import { useRoute } from "./router";
 import { t, getUiLocale, subscribeUiLocale } from "../i18n";
 import { applyUpdate, onUpdateAvailable } from "./pwa";
@@ -51,6 +52,8 @@ export function App() {
       return <PriceListScreen />;
     case "settings":
       return <SettingsScreen />;
+    case "trash":
+      return <TrashScreen />;
     case "unknown":
       return (
         <main className="app">

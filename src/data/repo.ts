@@ -8,6 +8,7 @@
 
 import { DEFAULT_PRICE_LIST } from "./defaults";
 import { db, type ManualEditData, type PriceItemRecord, type ProjectRecord, type ProjectStatus, type RoomRecord, type WorkRecord } from "./db";
+import { ensurePersistentStorage } from "./persist";
 import { REGION_REGISTRY_VERSION, regionProfile, type RegionId, type UiLocale } from "./regions";
 import type { PriceMap } from "../app/model/workflow";
 
@@ -86,6 +87,15 @@ export async function createProject(name: string, address: string | null): Promi
   const settings = await loadAppSettings();
   const record = newProject(name, address, settings.region);
   await db.projects.put(record);
+  // v3 data safety: the first project save is the one chance to ask for
+  // persistent storage; the request happens exactly once and must never
+  // break the save itself.
+  try {
+    await ensurePersistentStorage();
+  } catch {
+    // Best-effort background request; the Storage status in Settings always
+    // shows the real state, so a failure here loses nothing.
+  }
   return record.uuid;
 }
 
@@ -109,7 +119,9 @@ export async function renameProject(projectUuid: string, name: string): Promise<
   });
 }
 
-/** Cascade delete (§10): project + rooms + works in one transaction. */
+/** Cascade delete (§10): project + rooms + works in one transaction.
+ * v3: this is the HARD delete — used by "delete forever" in the trash and by
+ * the auto-purge; the projects screen now deletes softly via trashProject. */
 export async function deleteProjectCascade(projectUuid: string): Promise<void> {
   await db.transaction("rw", db.projects, db.rooms, db.works, async () => {
     const rooms = await db.rooms.where("projectUuid").equals(projectUuid).toArray();
@@ -118,6 +130,165 @@ export async function deleteProjectCascade(projectUuid: string): Promise<void> {
     await db.works.where("projectUuid").equals(projectUuid).delete();
     await db.projects.delete(projectUuid);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Trash (v3 stage 1, data safety): soft delete via the `deletedAt` field.
+// A trashed project/room keeps its whole cascade so it can be restored
+// exactly; lists and backups treat deletedAt records as absent.
+// ---------------------------------------------------------------------------
+
+/** Days a record stays in the trash before the auto-purge removes it. */
+export const TRASH_RETENTION_DAYS = 30;
+
+/** Soft delete keeps the record but hides it everywhere; one timestamp marks the whole cascade. */
+function markDeleted<T extends { deletedAt?: string }>(record: T, deletedAt: string): T & { deletedAt: string } {
+  return { ...record, deletedAt };
+}
+
+/** Removing an optional property (restore) needs an explicit key drop under exactOptionalPropertyTypes. */
+function stripDeletedAt<T extends { deletedAt?: string }>(record: T): Omit<T, "deletedAt"> {
+  const copy = { ...record } as Partial<T>;
+  delete copy["deletedAt"];
+  return copy as Omit<T, "deletedAt">;
+}
+
+/** Soft delete of a whole project: project, rooms and works in one transaction. */
+export async function trashProject(projectUuid: string): Promise<void> {
+  const ts = nowIso();
+  await db.transaction("rw", db.projects, db.rooms, db.works, async () => {
+    const project = await db.projects.get(projectUuid);
+    if (!project) throw new Error(`project not found: ${projectUuid}`);
+    await db.projects.put(markDeleted(project, ts));
+    const rooms = await db.rooms.where("projectUuid").equals(projectUuid).toArray();
+    await db.rooms.bulkPut(rooms.map((room) => markDeleted(room, ts)));
+    await db.works.where("projectUuid").equals(projectUuid).modify({ deletedAt: ts });
+  });
+}
+
+/** Soft delete of one room and its works; the project stays alive. */
+export async function trashRoom(projectUuid: string, roomUuid: string): Promise<void> {
+  const ts = nowIso();
+  await db.transaction("rw", db.rooms, db.works, async () => {
+    const room = await db.rooms.get(roomUuid);
+    if (!room) throw new Error(`room not found: ${roomUuid}`);
+    await db.rooms.put(markDeleted(room, ts));
+    const works = await db.works.where("projectUuid").equals(projectUuid).toArray();
+    const roomWorks = works.filter((w) => w.roomUuids[0] === roomUuid);
+    await db.works.bulkPut(roomWorks.map((work) => markDeleted(work, ts)));
+  });
+}
+
+/** Restores a project with its full cascade (rooms that were individually trashed come back too). */
+export async function restoreProject(projectUuid: string): Promise<void> {
+  await db.transaction("rw", db.projects, db.rooms, db.works, async () => {
+    const project = await db.projects.get(projectUuid);
+    if (!project) return;
+    await db.projects.put(stripDeletedAt(project));
+    await db.rooms.where("projectUuid").equals(projectUuid).modify((room) => {
+      delete room["deletedAt"];
+    });
+    await db.works.where("projectUuid").equals(projectUuid).modify((work) => {
+      delete work["deletedAt"];
+    });
+  });
+}
+
+/** Restores one room and its works; the project itself is untouched. */
+export async function restoreRoom(projectUuid: string, roomUuid: string): Promise<void> {
+  await db.transaction("rw", db.rooms, db.works, async () => {
+    const room = await db.rooms.get(roomUuid);
+    if (!room) return;
+    await db.rooms.put(stripDeletedAt(room));
+    const works = await db.works.where("projectUuid").equals(projectUuid).toArray();
+    const roomWorks = works.filter((w) => w.roomUuids[0] === roomUuid);
+    await db.works.bulkPut(roomWorks.map(stripDeletedAt));
+  });
+}
+
+export interface TrashEntry {
+  readonly kind: "project" | "room";
+  readonly uuid: string;
+  readonly name: string;
+  readonly deletedAt: string;
+  /** Rooms only: the owning project id (for restoreRoom). */
+  readonly projectUuid: string | null;
+}
+
+/**
+ * The trash listing: trashed projects plus individually trashed rooms whose
+ * project is NOT itself in the trash (a trashed project already stands for
+ * its rooms — listing both would duplicate the cascade).
+ */
+export async function listTrash(): Promise<TrashEntry[]> {
+  const projects = await db.projects.toArray();
+  const rooms = await db.rooms.toArray();
+  const trashedProjects = projects.filter((p) => p.deletedAt !== undefined);
+  const trashedProjectIds = new Set(trashedProjects.map((p) => p.uuid));
+  const entries: TrashEntry[] = trashedProjects.map((p) => ({
+    kind: "project",
+    uuid: p.uuid,
+    name: p.name,
+    deletedAt: p.deletedAt!,
+    projectUuid: null,
+  }));
+  for (const room of rooms) {
+    if (room.deletedAt === undefined) continue;
+    if (trashedProjectIds.has(room.projectUuid)) continue;
+    const owner = projects.find((p) => p.uuid === room.projectUuid);
+    if (owner === undefined || owner.deletedAt !== undefined) continue;
+    entries.push({ kind: "room", uuid: room.uuid, name: room.name, deletedAt: room.deletedAt, projectUuid: room.projectUuid });
+  }
+  return entries.sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : a.deletedAt > b.deletedAt ? -1 : 0));
+}
+
+/** Hard delete from the trash: room + its works, one transaction (§10). */
+export async function deleteRoomForever(projectUuid: string, roomUuid: string): Promise<void> {
+  await db.transaction("rw", db.rooms, db.works, async () => {
+    const works = await db.works.where("projectUuid").equals(projectUuid).toArray();
+    await db.works.bulkDelete(works.filter((w) => w.roomUuids[0] === roomUuid).map((w) => w.uuid));
+    await db.rooms.delete(roomUuid);
+  });
+}
+
+/**
+ * Auto-purge (v3): permanently removes projects and rooms soft-deleted more
+ * than TRASH_RETENTION_DAYS ago, with their works. Returns the number of
+ * removed top-level items. Safe to run at any time (app start, trash open).
+ */
+export async function purgeExpiredTrash(now: Date = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  let purged = 0;
+  await db.transaction("rw", db.projects, db.rooms, db.works, async () => {
+    const projects = await db.projects.toArray();
+    const rooms = await db.rooms.toArray();
+
+    const expiredProjects = projects.filter((p) => p.deletedAt !== undefined && p.deletedAt < cutoff);
+    const expiredProjectIds = new Set(expiredProjects.map((p) => p.uuid));
+    const projectById = new Map(projects.map((p) => [p.uuid, p]));
+
+    // Rooms expired on their own: their project is alive (a later project
+    // trash overwrites the room's timestamp, so a stale room always points
+    // at a live project — or at nothing, an orphan from older data).
+    const expiredRooms = rooms.filter((room) => {
+      if (room.deletedAt === undefined || room.deletedAt >= cutoff) return false;
+      const owner = projectById.get(room.projectUuid);
+      return owner === undefined || owner.deletedAt === undefined;
+    });
+
+    if (expiredProjectIds.size > 0) {
+      const projectRooms = rooms.filter((r) => expiredProjectIds.has(r.projectUuid));
+      await db.projects.bulkDelete([...expiredProjectIds]);
+      await db.rooms.bulkDelete(projectRooms.map((r) => r.uuid));
+      await db.works.where("projectUuid").anyOf([...expiredProjectIds]).delete();
+      purged += expiredProjectIds.size;
+    }
+    for (const room of expiredRooms) {
+      await deleteRoomForever(room.projectUuid, room.uuid);
+      purged += 1;
+    }
+  });
+  return purged;
 }
 
 /**
@@ -135,11 +306,15 @@ export async function duplicateProject(projectUuid: string, name: string): Promi
     // when the source was already confirmed.
     await db.projects.put({ ...source, uuid: copyId, name, rev: 0, createdAt: ts, updatedAt: ts, status: "PRELIMINARY" });
 
-    const rooms = await db.rooms.where("projectUuid").equals(projectUuid).sortBy("order");
+    const rooms = (await db.rooms.where("projectUuid").equals(projectUuid).sortBy("order")).filter(
+      (room) => room.deletedAt === undefined,
+    );
     for (const room of rooms) {
       const newRoomUuid = uuid();
       await db.rooms.put({ ...room, uuid: newRoomUuid, projectUuid: copyId, rev: 0 });
-      const projectWorks = await db.works.where("projectUuid").equals(projectUuid).toArray();
+      const projectWorks = (await db.works.where("projectUuid").equals(projectUuid).toArray()).filter(
+        (work) => work.deletedAt === undefined,
+      );
       const works = projectWorks.filter((w) => w.roomUuids[0] === room.uuid);
       for (const work of works) {
         await db.works.put({
@@ -169,7 +344,7 @@ export interface RoomWorkDraft {
  */
 export async function worksOfRoom(projectUuid: string, roomUuid: string): Promise<WorkRecord[]> {
   const projectWorks = await db.works.where("projectUuid").equals(projectUuid).toArray();
-  return projectWorks.filter((w) => w.roomUuids[0] === roomUuid);
+  return projectWorks.filter((w) => w.deletedAt === undefined && w.roomUuids[0] === roomUuid);
 }
 
 /**
@@ -217,8 +392,14 @@ export interface ProjectData {
 export async function loadProjectData(projectUuid: string): Promise<ProjectData | null> {
   const project = await db.projects.get(projectUuid);
   if (!project) return null;
-  const rooms = await db.rooms.where("projectUuid").equals(projectUuid).sortBy("order");
-  const works = await db.works.where("projectUuid").equals(projectUuid).toArray();
+  // Trash records are invisible everywhere (v3): a soft-deleted room or work
+  // never reaches the screens or the totals.
+  const rooms = (await db.rooms.where("projectUuid").equals(projectUuid).sortBy("order")).filter(
+    (room) => room.deletedAt === undefined,
+  );
+  const works = (await db.works.where("projectUuid").equals(projectUuid).toArray()).filter(
+    (work) => work.deletedAt === undefined,
+  );
   return { project, rooms, works };
 }
 
@@ -279,4 +460,20 @@ export async function loadProfile(): Promise<ContractorProfileData> {
 
 export async function saveProfile(profile: ContractorProfileData): Promise<void> {
   await db.settings.put({ key: PROFILE_KEY, value: profile, updatedAt: nowIso() });
+}
+
+/** v3: UTC ISO timestamp of the last successful backup export (settings store). */
+export const BACKUP_EXPORT_AT_KEY = "lastBackupExportAt";
+
+export async function markBackupExported(exportedAt: Date = new Date()): Promise<void> {
+  await db.settings.put({ key: BACKUP_EXPORT_AT_KEY, value: { exportedAt: exportedAt.toISOString() }, updatedAt: nowIso() });
+}
+
+export async function loadLastBackupExportAt(): Promise<string | null> {
+  const record = await db.settings.get(BACKUP_EXPORT_AT_KEY);
+  const value = record?.value;
+  if (value && typeof value === "object" && typeof (value as Record<string, unknown>)["exportedAt"] === "string") {
+    return (value as { exportedAt: string }).exportedAt;
+  }
+  return null;
 }

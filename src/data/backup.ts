@@ -4,12 +4,30 @@
  * rejects a file written by a newer schema with a clear message, validates
  * the shape, and restores in one Dexie transaction after the user confirms
  * the overwrite — a failed import leaves the old database untouched.
+ *
+ * v3 stage 1: export excludes the trash — records carrying `deletedAt` are
+ * NOT written to the backup (soft-deleted data is kept for restoration on
+ * the device, never shipped). An encrypted file is refused here with the
+ * ENCRYPTED code; decryption lives in src/core/backup-crypto.ts and the UI
+ * asks for the password before re-parsing.
  */
 
 import { db, type PriceItemRecord, type ProjectRecord, type RoomRecord, type SettingsRecord, type WorkRecord } from "./db";
-import { uuid } from "./repo";
+import { BACKUP_EXPORT_AT_KEY, uuid } from "./repo";
+import { PERSIST_REQUESTED_KEY } from "./persist";
 
 export const BACKUP_SCHEMA_VERSION = 1;
+
+/** Reminder threshold (v3): a banner appears when the last export is this many days old. */
+export const BACKUP_REMINDER_DAYS = 14;
+
+/**
+ * App-internal settings that are device state, never backup data (v3): the
+ * persist-request fact must survive a replace-import (a re-prompt would
+ * break the "request exactly once" contract), and the last-export date is
+ * meaningless on another device.
+ */
+const INTERNAL_SETTINGS_KEYS: ReadonlySet<string> = new Set([PERSIST_REQUESTED_KEY, BACKUP_EXPORT_AT_KEY]);
 
 /**
  * Import refuses files above this size before parsing (§9.3): a backup is a
@@ -39,7 +57,8 @@ export type BackupErrorCode =
   | "INVALID_FORMAT"
   | "FILE_TOO_LARGE"
   | "DB_TOO_NEW"
-  | "INVALID_REFERENCES";
+  | "INVALID_REFERENCES"
+  | "ENCRYPTED";
 
 export class BackupError extends Error {
   readonly code: BackupErrorCode;
@@ -50,14 +69,29 @@ export class BackupError extends Error {
   }
 }
 
-/** Reads every table; the wire form is pure JSON (no bigint in Dexie records). */
+/** Pure reminder math: full days since the last export, null when never exported. */
+export function daysSinceExport(lastExportIso: string | null, now: Date): number | null {
+  if (lastExportIso === null) return null;
+  const last = new Date(lastExportIso);
+  if (Number.isNaN(last.getTime())) return null;
+  return Math.floor((now.getTime() - last.getTime()) / (24 * 60 * 60 * 1000));
+}
+
+/** The projects-screen banner shows when no export exists or the last one is overdue. */
+export function backupReminderOverdue(daysSince: number | null): boolean {
+  return daysSince === null || daysSince >= BACKUP_REMINDER_DAYS;
+}
+
+/** Reads every table; the wire form is pure JSON (no bigint in Dexie records).
+ * Trash records (deletedAt set) stay on the device and are not exported (v3). */
 export async function exportBackup(): Promise<BackupFile> {
   const [projects, rooms, works, priceList, settings] = await Promise.all([
-    db.projects.toArray(),
-    db.rooms.toArray(),
-    db.works.toArray(),
+    db.projects.filter((p) => p.deletedAt === undefined).toArray(),
+    db.rooms.filter((r) => r.deletedAt === undefined).toArray(),
+    db.works.filter((w) => w.deletedAt === undefined).toArray(),
     db.priceList.toArray(),
-    db.settings.toArray(),
+    // Device-state keys (persist request, last export) stay out of the file.
+    db.settings.filter((s) => !INTERNAL_SETTINGS_KEYS.has(s.key)).toArray(),
   ]);
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -104,6 +138,12 @@ export function parseBackupJson(json: string): BackupFile {
     throw new BackupError("INVALID_FORMAT", "backup file is not valid JSON");
   }
   if (!isRecord(parsed)) throw new BackupError("INVALID_FORMAT", "backup root must be an object");
+
+  // v3: an encrypted envelope has no readable records — refuse it here so the
+  // UI can ask for the password and decrypt first (src/core/backup-crypto.ts).
+  if (typeof parsed["encryption"] === "string") {
+    throw new BackupError("ENCRYPTED", "backup is password-encrypted; decrypt it before importing");
+  }
 
   const schemaVersion = parsed["schemaVersion"];
   if (typeof schemaVersion !== "number" || !Number.isInteger(schemaVersion) || schemaVersion < 1) {
@@ -154,6 +194,9 @@ export function parseBackupJson(json: string): BackupFile {
  */
 export async function importBackup(backup: BackupFile): Promise<void> {
   await db.transaction("rw", db.projects, db.rooms, db.works, db.priceList, db.settings, async () => {
+    // Device state (persist request, last export) never travels in a backup,
+    // so a replace-import must carry it across its own settings clear.
+    const deviceState = await db.settings.where("key").anyOf([...INTERNAL_SETTINGS_KEYS]).toArray();
     await Promise.all([
       db.projects.clear(),
       db.rooms.clear(),
@@ -166,6 +209,7 @@ export async function importBackup(backup: BackupFile): Promise<void> {
     await db.works.bulkPut(backup.data.works);
     await db.priceList.bulkPut(backup.data.priceList);
     await db.settings.bulkPut(backup.data.settings);
+    if (deviceState.length > 0) await db.settings.bulkPut(deviceState);
   });
 }
 
