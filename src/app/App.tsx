@@ -9,6 +9,7 @@ import { ProjectScreen } from "./screens/ProjectScreen";
 import { RoomScreen } from "./screens/RoomScreen";
 import { ResultScreen } from "./screens/ResultScreen";
 import { PdfScreen } from "./screens/PdfScreen";
+import { ProcurementScreen } from "./screens/ProcurementScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { TrashScreen } from "./screens/TrashScreen";
@@ -55,6 +56,8 @@ export function App() {
       return <ResultScreen key={route.roomId} projectId={route.projectId} roomId={route.roomId} />;
     case "pdf":
       return <PdfScreen key={route.projectId} projectId={route.projectId} />;
+    case "purchases":
+      return <ProcurementScreen key={route.projectId} projectId={route.projectId} />;
     case "prices":
       return <PriceListScreen />;
     case "settings":
