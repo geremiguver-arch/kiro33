@@ -3,41 +3,71 @@
  * build output are precached on install — every hashed asset including the
  * lazily loaded PDF render chunk, icons and fonts — so offline launch,
  * estimates and PDF generation never touch the network. Navigations go
- * network-first (so an update lands on the next online visit) with a cache
- * fallback; other assets go cache-first. A new worker waits until the user
+ * network-first with a hard timeout (NAV-03: lie-fi must never hang the
+ * offline-first app — after 2.5 s, or on any error, the cached shell
+ * answers); other assets go cache-first. A new worker waits until the user
  * confirms the update notice (SKIP_WAITING).
  *
+ * CACHE-VER: the cache name carries a build-injected content hash of the
+ * precache list (see the precache-service-worker plugin in vite.config.ts),
+ * so every build owns its cache and activate deletes the previous ones —
+ * caches never accumulate between updates.
+ *
  * The Vite build (see the precache-service-worker plugin in vite.config.ts)
- * replaces the // __PRECACHE_INJECT__ marker below with the asset list taken
- * from the build manifest; in dev the shell list alone is used.
+ * replaces the marker line below with the cache version and the asset list
+ * taken from the build manifest; in dev the shell list alone is used under
+ * the "dev" cache version.
  */
 
-const CACHE = "smetamaster-v2";
+// __PRECACHE_INJECT__
+
+const CACHE_VERSION =
+  typeof self.__CACHE_VERSION__ === "undefined"
+    ? "dev"
+    : self.__CACHE_VERSION__;
+const CACHE = `smetamaster-cache-${CACHE_VERSION}`;
 const PRECACHE_MARKER = "/__precache-complete";
 
-// __PRECACHE_INJECT__
+// NAV-03: a navigation waits for the network at most this long.
+const NAVIGATION_TIMEOUT_MS = 2500;
+
 const PRECACHE = ["/", "/index.html", "/manifest.webmanifest"].concat(
-  typeof self.__PRECACHE_ASSETS__ === "undefined" ? [] : self.__PRECACHE_ASSETS__,
+  typeof self.__PRECACHE_ASSETS__ === "undefined"
+    ? []
+    : self.__PRECACHE_ASSETS__,
 );
+
+/**
+ * NAV-03: fetch that gives up after NAVIGATION_TIMEOUT_MS — a stalled
+ * connection (lie-fi) rejects like a network error instead of hanging.
+ */
+function fetchNetworkWithTimeout(request) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NAVIGATION_TIMEOUT_MS);
+  return fetch(request, { signal: controller.signal }).finally(() =>
+    clearTimeout(timer),
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(async (cache) => {
-        // OFF-01: addAll rejects if ANY file fails, so the marker — the
-        // "all precached" flag reported to the app — exists only after the
-        // complete list succeeded.
-        await cache.put(PRECACHE_MARKER, new Response(String(PRECACHE.length)));
-        const clients = await self.clients.matchAll();
-        for (const client of clients) {
-          client.postMessage({ type: "PRECACHE_COMPLETE", count: PRECACHE.length });
-        }
-        // First install only: an update must wait for the user-confirmed
-        // SKIP_WAITING message so the notice is never bypassed.
-        if (!self.navigator.serviceWorker.controller) self.skipWaiting();
-      }),
+    caches.open(CACHE).then(async (cache) => {
+      await cache.addAll(PRECACHE);
+      // OFF-01: addAll rejects if ANY file fails, so the marker — the
+      // "all precached" flag reported to the app — exists only after the
+      // complete list succeeded.
+      await cache.put(PRECACHE_MARKER, new Response(String(PRECACHE.length)));
+      const clients = await self.clients.matchAll();
+      for (const client of clients) {
+        client.postMessage({
+          type: "PRECACHE_COMPLETE",
+          count: PRECACHE.length,
+        });
+      }
+      // First install only: an update must wait for the user-confirmed
+      // SKIP_WAITING message so the notice is never bypassed.
+      if (!self.navigator.serviceWorker.controller) self.skipWaiting();
+    }),
   );
 });
 
@@ -45,7 +75,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(
+          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -59,11 +93,19 @@ self.addEventListener("message", (event) => {
       .then((cache) => cache.match(PRECACHE_MARKER))
       .then((marker) => {
         if (!marker) {
-          port.postMessage({ type: "PRECACHE_STATUS", complete: false, count: 0 });
+          port.postMessage({
+            type: "PRECACHE_STATUS",
+            complete: false,
+            count: 0,
+          });
           return;
         }
         return marker.text().then((count) => {
-          port.postMessage({ type: "PRECACHE_STATUS", complete: true, count: Number(count) });
+          port.postMessage({
+            type: "PRECACHE_STATUS",
+            complete: true,
+            count: Number(count),
+          });
         });
       });
   }
@@ -77,12 +119,14 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetchNetworkWithTimeout(request)
         .then((response) => {
           caches.open(CACHE).then((cache) => cache.put("/", response.clone()));
           return response;
         })
-        .catch(() => caches.match("/").then((cached) => cached || Response.error())),
+        .catch(() =>
+          caches.match("/").then((cached) => cached || Response.error()),
+        ),
     );
     return;
   }
@@ -92,7 +136,9 @@ self.addEventListener("fetch", (event) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
         if (response.ok) {
-          caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+          caches
+            .open(CACHE)
+            .then((cache) => cache.put(request, response.clone()));
         }
         return response;
       });
