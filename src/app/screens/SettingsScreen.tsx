@@ -15,9 +15,21 @@ import {
   type ContractorProfileData,
 } from "../../data/repo";
 import { REGION_IDS, REGION_REGISTRY, UI_LANGUAGES } from "../../data/regions";
-import { BackupError, backupBytes, exportBackup, importBackup, parseBackupJson } from "../../data/backup";
+import {
+  BackupError,
+  backupBytes,
+  exportBackup,
+  importBackup,
+  importBackupAdditive,
+  MAX_BACKUP_FILE_BYTES,
+  parseBackupJson,
+  previewBackup,
+  type BackupFile,
+  type BackupIntegrityIssueKind,
+  type BackupPreview,
+} from "../../data/backup";
 import { downloadJson } from "../share";
-import { applyUpdate, offlineReadiness, onUpdateAvailable, type OfflineReadiness } from "../pwa";
+import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
 import { BottomNav, Button, SaveStatusBadge, TextField, type SaveStatus } from "../components";
 
 const READINESS_KEYS: Record<OfflineReadiness, "settings.offlineReady" | "settings.offlinePreparing" | "settings.offlineUnsupported"> = {
@@ -25,6 +37,30 @@ const READINESS_KEYS: Record<OfflineReadiness, "settings.offlineReady" | "settin
   preparing: "settings.offlinePreparing",
   unsupported: "settings.offlineUnsupported",
 };
+
+/** Maps an integrity issue to its localized message; counts come with the issue. */
+const ISSUE_KEYS: Record<BackupIntegrityIssueKind, "backup.issueOrphanRooms" | "backup.issueOrphanWorks" | "backup.issueDuplicateIds"> = {
+  ORPHAN_ROOM: "backup.issueOrphanRooms",
+  ORPHAN_WORK: "backup.issueOrphanWorks",
+  DUPLICATE_ID: "backup.issueDuplicateIds",
+};
+
+/** Maps a backup failure to a localized, actionable message (never the raw code). */
+function backupErrorNote(error: unknown): string {
+  if (!(error instanceof BackupError)) return t("backup.errorInvalid");
+  switch (error.code) {
+    case "SCHEMA_TOO_NEW":
+      return t("backup.errorTooNew");
+    case "DB_TOO_NEW":
+      return t("backup.errorDbTooNew");
+    case "FILE_TOO_LARGE":
+      return t("backup.errorTooLarge");
+    case "INVALID_REFERENCES":
+      return t("backup.integrityBad");
+    default:
+      return t("backup.errorInvalid");
+  }
+}
 
 export function SettingsScreen() {
   const [profile, setProfile] = useState<ContractorProfileData | null>(null);
@@ -36,18 +72,23 @@ export function SettingsScreen() {
   const [updateReady, setUpdateReady] = useState(false);
   const [backupNote, setBackupNote] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [preview, setPreview] = useState<{ backup: BackupFile; info: BackupPreview } | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void loadProfile().then(setProfile);
     void loadAppSettings().then(setAppSettings);
     void offlineReadiness().then(setReadiness);
+    // OFF-01: the indicator flips to ready as soon as the worker finishes
+    // precaching, without waiting for the next visit.
+    const offPrecache = onPrecacheComplete(() => setReadiness("ready"));
     const offUpdate = onUpdateAvailable(() => setUpdateReady(true));
     const on = () => setOnline(true);
     const off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     return () => {
+      offPrecache();
       offUpdate();
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
@@ -92,18 +133,51 @@ export function SettingsScreen() {
     })();
   }
 
-  async function importBackupFile(file: File): Promise<void> {
+  async function openBackupPreview(file: File): Promise<void> {
+    setBackupNote(null);
+    try {
+      if (file.size > MAX_BACKUP_FILE_BYTES) throw new BackupError("FILE_TOO_LARGE", `file is ${file.size} bytes`);
+      const backup = parseBackupJson(await file.text());
+      setPreview({ backup, info: previewBackup(backup) });
+    } catch (error) {
+      setBackupNote(backupErrorNote(error));
+    }
+  }
+
+  async function importCopies(): Promise<void> {
+    if (preview === null) return;
+    // Explicit confirmation (§9.3): the user must see that COPIES are created.
+    if (!window.confirm(t("backup.confirmAdd", { projects: preview.info.projectCount }))) {
+      setBackupNote(t("pdf.cancelled"));
+      return;
+    }
     setImporting(true);
     try {
-      const backup = parseBackupJson(await file.text());
-      if (!window.confirm(t("backup.confirmOverwrite"))) {
-        setBackupNote(t("pdf.cancelled"));
-        return;
-      }
-      await importBackup(backup);
-      setBackupNote(t("backup.imported"));
+      const result = await importBackupAdditive(preview.backup);
+      setBackupNote(t("backup.added", { projects: result.projectCount, rooms: result.roomCount, works: result.workCount }));
+      setPreview(null);
     } catch (error) {
-      setBackupNote(error instanceof BackupError && error.code === "SCHEMA_TOO_NEW" ? t("backup.errorTooNew") : t("backup.errorInvalid"));
+      setBackupNote(backupErrorNote(error));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function importReplace(): Promise<void> {
+    if (preview === null) return;
+    // Explicit confirmation (§9.3): warns about data loss and offers a
+    // backup of the current data first; the file itself is unencrypted.
+    if (!window.confirm(t("backup.confirmReplace"))) {
+      setBackupNote(t("pdf.cancelled"));
+      return;
+    }
+    setImporting(true);
+    try {
+      await importBackup(preview.backup);
+      setBackupNote(t("backup.imported"));
+      setPreview(null);
+    } catch (error) {
+      setBackupNote(backupErrorNote(error));
     } finally {
       setImporting(false);
     }
@@ -203,7 +277,7 @@ export function SettingsScreen() {
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void importBackupFile(file);
+              if (file) void openBackupPreview(file);
             }}
           />
         </div>
@@ -211,6 +285,40 @@ export function SettingsScreen() {
           <p className="muted" role="status">
             {backupNote}
           </p>
+        )}
+        {preview !== null && (
+          <div className="backup-preview">
+            <p>
+              {t("backup.previewSummary", {
+                projects: preview.info.projectCount,
+                rooms: preview.info.roomCount,
+                works: preview.info.workCount,
+              })}
+            </p>
+            <p className={preview.info.integrityValid ? "muted" : "warning"}>
+              {preview.info.integrityValid ? t("backup.integrityOk") : t("backup.integrityBad")}
+            </p>
+            {!preview.info.integrityValid && (
+              <ul>
+                {preview.info.issues.map((issue) => (
+                  <li key={issue.kind}>{t(ISSUE_KEYS[issue.kind], { count: issue.count })}</li>
+                ))}
+              </ul>
+            )}
+            <p className="muted">{t("backup.previewAddNote")}</p>
+            <p className="warning">{t("backup.unencrypted")}</p>
+            <div className="row-actions">
+              <Button disabled={importing || !preview.info.integrityValid} onClick={() => void importCopies()}>
+                {t("backup.importAdd")}
+              </Button>
+              <Button kind="danger" disabled={importing} onClick={() => void importReplace()}>
+                {t("backup.importReplace")}
+              </Button>
+              <Button kind="secondary" disabled={importing} onClick={() => setPreview(null)}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+          </div>
         )}
       </section>
 
