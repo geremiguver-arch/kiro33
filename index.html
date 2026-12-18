@@ -2,6 +2,18 @@
 <html lang="en-US">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      CSP (v3 stage 3): strict, meta-delivered. script-src 'self' — the Vite
+      build emits only external module scripts (no inline scripts in prod).
+      style-src keeps 'unsafe-inline' for React inline styles. frame-src
+      blob: serves the on-device PDF preview iframe. In dev, the
+      csp-dev-relax plugin (vite.config.ts) widens script-src for the
+      React-refresh preamble; prod stays strict.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2a5caa" />
     <link rel="manifest" href="/manifest.webmanifest" />

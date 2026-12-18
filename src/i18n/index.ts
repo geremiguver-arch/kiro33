@@ -29,10 +29,21 @@ export function getUiLocale(): UiLocale {
   return active;
 }
 
+/**
+ * META-L10N: the document language follows the UI locale — set at boot and
+ * on every switch, so assistive tech and the browser match the active UI.
+ * Guarded: the module also runs in node tests, where `document` is absent.
+ */
+function applyDocumentLang(locale: UiLocale): void {
+  if (typeof document !== "undefined") document.documentElement.lang = locale;
+}
+applyDocumentLang(active);
+
 /** Switches the UI language at runtime; subscribers re-render, no reload. */
 export function setUiLocale(locale: UiLocale): void {
   if (locale === active) return;
   active = locale;
+  applyDocumentLang(locale);
   for (const listener of listeners) listener();
 }
 
