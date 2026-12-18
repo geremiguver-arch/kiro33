@@ -330,7 +330,7 @@ export const enUS = {
   "trash.empty": "The trash is empty",
   "trash.projectKind": "Project",
   "trash.roomKind": "Room",
-  "trash.deletedDaysAgo": "Deleted {count} day(s) ago",
+  "trash.deletedOn": "Deleted on {date}",
   "trash.expiresIn": "Removed automatically in {count} day(s)",
   "trash.restore": "Restore",
   "trash.deleteForever": "Delete forever",

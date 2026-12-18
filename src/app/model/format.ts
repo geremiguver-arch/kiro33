@@ -70,6 +70,15 @@ export function formatMinorPlain(value: MinorUnit): string {
 }
 
 /**
+ * Medium localized date for a UTC ISO timestamp (v4): the trash screen shows
+ * each record's deletion date next to the auto-purge countdown. Formatted in
+ * the active UI locale; the deterministic date parts come from Intl.
+ */
+export function formatDate(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
+}
+
+/**
  * Human-readable byte size for the storage estimate (v3). Locale-neutral by
  * design: the number matches the en-US digit shapes used across the app and
  * the unit names are international ("MB", "GB") — no per-locale resource.

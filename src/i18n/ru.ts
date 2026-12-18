@@ -332,7 +332,7 @@ export const ru: Dictionary = {
   "trash.empty": "Корзина пуста",
   "trash.projectKind": "Проект",
   "trash.roomKind": "Комната",
-  "trash.deletedDaysAgo": "Удалено {count} дн. назад",
+  "trash.deletedOn": "Дата удаления: {date}",
   "trash.expiresIn": "Будет удалено автоматически через {count} дн.",
   "trash.restore": "Восстановить",
   "trash.deleteForever": "Удалить навсегда",

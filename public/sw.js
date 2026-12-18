@@ -121,7 +121,14 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetchNetworkWithTimeout(request)
         .then((response) => {
-          caches.open(CACHE).then((cache) => cache.put("/", response.clone()));
+          // Cache only a genuine app-shell page (v4): a captive portal or a
+          // hosting error page can answer 200 with a non-HTML body — caching
+          // it would poison the offline shell. Anything else is shown but
+          // never stored; the cached shell keeps serving offline.
+          const contentType = response.headers.get("content-type") ?? "";
+          if (response.ok && contentType.startsWith("text/html")) {
+            caches.open(CACHE).then((cache) => cache.put("/", response.clone()));
+          }
           return response;
         })
         .catch(() =>

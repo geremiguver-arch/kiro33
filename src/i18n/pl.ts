@@ -332,7 +332,7 @@ export const pl: Dictionary = {
   "trash.empty": "Kosz jest pusty",
   "trash.projectKind": "Projekt",
   "trash.roomKind": "Pokój",
-  "trash.deletedDaysAgo": "Usunięto {count} dni temu",
+  "trash.deletedOn": "Usunięto {date}",
   "trash.expiresIn": "Zostanie usunięte automatycznie za {count} dni",
   "trash.restore": "Przywróć",
   "trash.deleteForever": "Usuń na stałe",

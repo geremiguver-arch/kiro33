@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { registerServiceWorker } from "./pwa";
-import { loadAppSettings, purgeExpiredTrash } from "../data/repo";
+import { loadAppSettings, markSeen, purgeExpiredTrash } from "../data/repo";
 import { setUiLocale } from "../i18n";
 import "../styles.css";
 
@@ -21,6 +21,10 @@ void loadAppSettings().then((settings) => setUiLocale(settings.uiLanguage));
 
 // v3 trash auto-clean at startup. Best-effort: a failed sweep keeps items in
 // the trash, which is the safe direction — nothing is lost either way.
-void purgeExpiredTrash().catch(() => {});
+// markSeen first (v4): the clock watermark must exist before the sweep so a
+// backward clock jump is always detected.
+void markSeen()
+  .then(() => purgeExpiredTrash())
+  .catch(() => {});
 
 registerServiceWorker();

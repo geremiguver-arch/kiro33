@@ -12,7 +12,9 @@ import {
   deleteProjectCascade,
   duplicateProject,
   listTrash,
+  loadLastSeenAt,
   loadProjectData,
+  markSeen,
   purgeExpiredTrash,
   restoreProject,
   restoreRoom,
@@ -189,5 +191,68 @@ describe("trash: auto-purge after 30 days", () => {
     expect(await db.rooms.get(roomA.uuid)).toBeUndefined();
     expect(await db.works.get("work-a")).toBeUndefined();
     expect(await listTrash()).toHaveLength(0);
+  });
+});
+
+describe("trash: clock-jump protection (v4)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  async function seedExpiredProject(): Promise<void> {
+    const { projectUuid, roomA } = await seedProjectWithRooms();
+    await trashProject(projectUuid);
+    // Backdate the deletion beyond the retention window.
+    const old = new Date(Date.now() - (TRASH_RETENTION_DAYS + 1) * DAY_MS).toISOString();
+    await db.projects.update(projectUuid, { deletedAt: old });
+    await db.rooms.update(roomA.uuid, { deletedAt: old });
+    await db.works.update("work-a", { deletedAt: old });
+  }
+
+  it("a backward clock jump defers the purge until the clock catches up", async () => {
+    await seedExpiredProject();
+    // The device was last seen a day in the future — the wall clock has
+    // since been moved back, so the sweep must not trust its now().
+    await markSeen(new Date(Date.now() + DAY_MS));
+
+    const purged = await purgeExpiredTrash();
+    expect(purged).toBe(0);
+    expect(await listTrash()).toHaveLength(1);
+
+    // The clock catches up with the watermark: the sweep runs normally.
+    expect(await purgeExpiredTrash(new Date(Date.now() + DAY_MS + 60_000))).toBe(1);
+    expect(await db.projects.get((await listTrash())[0]?.uuid ?? "none")).toBeUndefined();
+    expect(await listTrash()).toHaveLength(0);
+  });
+
+  it("a future-dated deletion stamp is never purged while it lies ahead", async () => {
+    const { projectUuid } = await seedProjectWithRooms();
+    await trashProject(projectUuid);
+    // Clock was set ahead when the record was trashed: deletedAt sits in
+    // the future relative to the purge instant.
+    const future = new Date(Date.now() + 90 * DAY_MS).toISOString();
+    await db.projects.update(projectUuid, { deletedAt: future });
+    await markSeen();
+
+    const purged = await purgeExpiredTrash();
+    expect(purged).toBe(0);
+    expect(await db.projects.get(projectUuid)).toBeDefined();
+    expect(await listTrash()).toHaveLength(1);
+  });
+
+  it("markSeen never lowers the watermark on a backward jump", async () => {
+    const ahead = new Date(Date.now() + DAY_MS);
+    await markSeen(ahead);
+    await markSeen(new Date(0)); // clock yanked far back
+    await markSeen(new Date()); // clock still behind the watermark
+    const lastSeen = await loadLastSeenAt();
+    expect(lastSeen).not.toBeNull();
+    expect(new Date(lastSeen!).getTime()).toBe(ahead.getTime());
+  });
+
+  it("markSeen advances the watermark when the clock moves forward", async () => {
+    const instant = new Date(Date.now() + DAY_MS);
+    await markSeen(new Date(0));
+    await markSeen(instant);
+    const lastSeen = await loadLastSeenAt();
+    expect(new Date(lastSeen!).getTime()).toBe(instant.getTime());
   });
 });
