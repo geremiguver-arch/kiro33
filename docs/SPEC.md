@@ -1,4 +1,4 @@
-# SmetaMaster — Build Spec, Stage 1
+# SmetaMaster — Build Spec, Stage 2
 
 Sources: TZ_SmetaMaster.docx (rev 1.2, 2026-12-18), supplementary TZ PDF v1.0,
 SmetaMaster_Dossier (REUSE_MATRIX.md, TECHNICAL_ANALYSIS.md), donor sources
@@ -50,11 +50,47 @@ docs/           this spec + formula provenance journal
 - **calc.ts** — contract: validated input → exact quantities, `packs=ceil(Q/U)`,
   estimate group lines (MATERIALS/EQUIPMENT/LABOR/DELIVERY/LIFTING/OTHER),
   errors/warnings, trace steps for the "Why?" view. Plaster calculator
-  (§5.1). N-04: null ≠ 0 — unknown price keeps the quantity, amount null,
-  line incomplete, summary shows "known part" and the unevaluated count;
-  zero area → zero line, no purchase.
+  (§5.1) with options: primer (`primerL = A×rate×layers`, packs up), beacons
+  (per non-panoramic wall with rawWall > 0: `ceil(width/step)+1` lines ×
+  `ceil(H/len)`, single ceil after the reserve; manual count for area-only
+  input, otherwise `BEACONS_NOT_COMPUTED`), mesh (`A×(1+reserve)`, rolls only
+  in the roll-sold mode), fixed delivery, lifting fixed or per purchased mix
+  bag; fixed costs remain at A = 0 (N-04). N-04: null ≠ 0 — unknown price
+  keeps the quantity, amount null, line incomplete, summary shows "known
+  part" and the unevaluated count; zero area → zero line, no purchase.
+- **tile.ts** — TI (§5.2): floor and walls independently. `coverageTarget =
+  A × (1 + p(wastePct))`, `tilePieces = packs(coverageTarget, tileArea)`,
+  `boxes = packs(coverageTarget, boxArea)`; glue, grout and labor are
+  computed from the CLEAN area — the tile reserve never enlarges the
+  installed area, adhesive, grout or work. Grout (TI-G) geometric mode:
+  `f = 1 − a·b/((a+w)(b+w))`, `jointL = A×f×d` (1 m²×1 mm = 1 L),
+  `kg = jointL × yieldKgPerL`; RATE mode `Q = A × rate`; both
+  `target = Q × (1 + p(reserve))`, `packs(target, packSize)`; reserve default
+  0%. Extras (holes, corners, complex cuts) are separate lines; zero count →
+  no line. Areas always come from GEO-03 output; deductions are never
+  repeated here.
 
-## Tests (Vitest, 52 passing)
+### Grout — documented assumptions (TI-G)
+
+No donor formula exists (dossier tile.md: «требует тестов»). The geometric
+model is developed per TZ §5.2 and verified against the TZ example TI-T01
+(w=3, d=8, yield=1.6, A=24 → jointL ≈ 1.905695 L, ≈ 3.049113 kg → 2×2 kg).
+Assumptions, in force until a datasheet says otherwise:
+
+1. The joint cross-section is a full rectangle of width w and depth d; edge
+   chipping, bevels and spacer volume are not distributed separately. Real
+   consumption can differ; the difference is explained in the UI.
+2. `yieldKgPerL` (kg of purchased product per litre of filled joint) is a
+   datasheet/trial value entered by the user — never derived from a bulk
+   density or mortar density. A confirmed 1:1 mix keeps yield 1.
+3. The grout area is the total CLEAN tiled area (tile reserve does not
+   enlarge it); reserve default 0%.
+4. Without the required parameters the grout line is explicitly incomplete
+   (N-04) — no «universal density» is substituted.
+
+## Tests (Vitest, 96 passing)
+
+Stage 1:
 
 - GEO-T01…GEO-T05 verbatim from TZ §4.
 - Plaster reference: 24 m² / 20 mm / 1.5 kg/(m²·mm) / 30 kg bags / 10% →
@@ -68,8 +104,32 @@ docs/           this spec + formula provenance journal
 - Units: literal factor table, compound-rate conversion (repeating decimal
   stays an ExactQty), input rejection codes, N-03 ranges.
 
-## Out of scope at stage 1
+Stage 2:
 
-Form UI, persistence flows, PDF, backup, service worker, tile calculator,
-plaster options (primer/beacons/mesh per §5.1 options), tax engine, other
-locales. Dexie schema is declared for later stages.
+- Tile references TI-T01 (24 m² → 77 pcs / 20 boxes / 96 kg glue / grout
+  ≈3.049113 kg → 2 packs / 61000 total), TI-T02 (walls 36.42 → 30 boxes,
+  101904 with holes), TI-T05-US (imperial: 138 pcs, 10 boxes, $1073),
+  TI-T06-PL (39 pcs, 10 boxes, price-0 glue complete, 1640), TI-T03 edge
+  cases (1.44/1.44 → 1 box; 1.440001 → 2; zero joint width is a line error
+  while labor still computes).
+- Plaster options: PL-T03 verbatim (primer 12.96 L → 3 packs, beacons
+  4+5+5 = 14 pcs, mesh 47.52 m² → 5 rolls), delivery/lifting groups, area-
+  only beacons warning, fixed costs at A = 0, thickness > 50 mm hint
+  warning, negative values → errors not crashes.
+- Donor regressions (layer A, `donor-regression.test.ts`, sources in the
+  file header): EstimatorSuite tile default (230 tiles / 23 boxes / $690–
+  $2300 / $800–$1600), EstimatorSuite drywall default (555 sq ft → 18
+  sheets, 2/2/2), BuildVision paint imperial (316 → 632 sq ft → 2 gallons,
+  $50/$100) and metric (44.35 → 128.7 → 13 L, primer 8 L).
+
+## Future directions (recorded, not implemented)
+
+`docs/future-calculators/` keeps the donor material for later releases:
+electrical, plumbing and HVAC summaries of the EstimatorSuite data modules
+(MIT) — structure, formulas to revisit, license and source paths. These do
+not extend the MVP automatically (supplementary TZ §7).
+
+## Out of scope at stage 2
+
+Form UI for tile, persistence flows, PDF, backup, service worker, tax
+engine, other locales, EL/PA/HV/PS calculators. Dexie schema stays declared.

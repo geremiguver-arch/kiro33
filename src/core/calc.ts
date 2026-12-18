@@ -25,6 +25,7 @@ import {
   mul,
   roundHalfUpBigInt,
   sub,
+  toDecimalString,
   toExactQty,
   ZERO,
 } from "./rational";
@@ -81,6 +82,72 @@ export interface CalcResult {
   readonly warnings: readonly CalcError[];
 }
 
+export interface PrimerOption {
+  readonly enabled: boolean;
+  /** Consumption L/m² per primer layer; null = not entered (N-04). */
+  readonly rateLPerM2: Rat | null;
+  /** Integer 1..30 (N-03). */
+  readonly layers: number;
+  /** Package size in L; null = not entered. */
+  readonly packL: Rat | null;
+  /** Price per package in exact minor units; null = unknown price (N-04). */
+  readonly packPriceMinor: Rat | null;
+}
+
+export interface BeaconWall {
+  /** Wall width in m. */
+  readonly widthM: Rat;
+  /** rawWall from GEO-03 (> 0 on a workable wall). */
+  readonly rawWallM2: Rat;
+  readonly panoramic: boolean;
+}
+
+export interface BeaconsOption {
+  readonly enabled: boolean;
+  /** Spacing between beacon lines, m. */
+  readonly stepM: Rat | null;
+  /** One beacon length, m. */
+  readonly beaconLengthM: Rat | null;
+  /** Field value 0..100; default 0 (TZ §5.1). */
+  readonly reservePct: Rat;
+  /** Price per piece; null = unknown price (N-04). */
+  readonly pricePerPieceMinor: Rat | null;
+  /** Per-wall geometry (GEO-03 walls). Absent → manualCount is required. */
+  readonly walls?: readonly BeaconWall[];
+  /** Room height m for perLine = ceil(H / beaconLength). */
+  readonly heightM?: Rat | null;
+  /** Manual piece count when only an area is known (TZ §5.1). */
+  readonly manualCount?: number | null;
+}
+
+export interface MeshOption {
+  readonly enabled: boolean;
+  /** Field value 0..100; default 0 (TZ §5.1). */
+  readonly reservePct: Rat;
+  /** Sold by rolls (ceil to rolls) or by m² (no pack rounding, TZ §5.1). */
+  readonly soldByRoll: boolean;
+  /** Roll area m²; required when soldByRoll. */
+  readonly rollM2: Rat | null;
+  /** Price per roll (soldByRoll) or per m²; null = unknown price (N-04). */
+  readonly priceMinor: Rat | null;
+}
+
+export interface FixedCostOption {
+  readonly enabled: boolean;
+  /** Fixed amount in exact minor units; null = unknown (N-04). */
+  readonly amountMinor: Rat | null;
+}
+
+export interface LiftingOption {
+  readonly enabled: boolean;
+  /** Fixed total or per purchased mix bag (TZ §5.1). */
+  readonly mode: "FIXED" | "PER_BAG";
+  /** Fixed amount, mode FIXED. */
+  readonly amountMinor: Rat | null;
+  /** Price per bag, mode PER_BAG. */
+  readonly pricePerBagMinor: Rat | null;
+}
+
 export interface PlasterInput {
   /** Wall net area in m² from computeRoomGeometry (never recomputed here). */
   readonly areaM2: Rat;
@@ -98,6 +165,12 @@ export interface PlasterInput {
   readonly laborRatePerM2Minor: Rat | null;
   /** Positive technological coefficient, default 1 (TZ §5.1). */
   readonly laborCoef: Rat;
+  /** Options (§5.1): a disabled option needs no fields and creates no lines. */
+  readonly primer?: PrimerOption;
+  readonly beacons?: BeaconsOption;
+  readonly mesh?: MeshOption;
+  readonly delivery?: FixedCostOption;
+  readonly lifting?: LiftingOption;
 }
 
 /** Validates the plaster numeric ranges (N-03). Returns errors for the hard ones. */
@@ -136,6 +209,306 @@ export function packsOf(qty: Rat, packSize: Rat): bigint {
 }
 
 /**
+ * Options (§5.1): primer, beacons, mesh, delivery, lifting. Computed only
+ * when enabled; a disabled option creates no lines and needs no fields.
+ * Unknown price keeps the quantity and yields a null amount (N-04). A zero
+ * area zeroes primer/beacons/mesh; explicitly chosen fixed delivery/lifting
+ * costs remain (N-04). Labor and mix lines are untouched.
+ */
+function optionLines(
+  input: PlasterInput,
+  areaM2: Rat,
+  zeroArea: boolean,
+  bagsToBuy: bigint | null,
+  errors: CalcError[],
+  warnings: CalcError[],
+): EstimateLine[] {
+  const lines: EstimateLine[] = [];
+
+  const priceOf = (
+    packs: bigint | null,
+    unitPrice: Rat | null,
+  ): { unitPriceExact: ExactQty | null; amountMinor: MinorUnit | null } => ({
+    unitPriceExact: unitPrice !== null && unitPrice.n >= 0n ? toExactQty(unitPrice) : null,
+    amountMinor:
+      packs !== null && unitPrice !== null && unitPrice.n >= 0n
+        ? roundMinor(mul(fromInt(packs), unitPrice))
+        : null,
+  });
+
+  // Primer: primerL = A × rate × layers; primerPacks = packs(primerL, packL).
+  const primer = input.primer;
+  if (primer?.enabled) {
+    if (primer.rateLPerM2 !== null && primer.rateLPerM2.n < 0n) {
+      errors.push({ code: "PRIMER_RATE_NEGATIVE", message: "primer rate must not be negative" });
+    }
+    if (primer.packL !== null && primer.packL.n <= 0n) {
+      errors.push({ code: "PRIMER_PACK_INVALID", message: "primer pack size must be positive (N-03)" });
+    }
+    if (primer.packPriceMinor !== null && primer.packPriceMinor.n < 0n) {
+      errors.push({ code: "PRICE_NEGATIVE", message: "primer price must not be negative" });
+    }
+    if (primer.layers < 1 || primer.layers > 30 || !Number.isInteger(primer.layers)) {
+      errors.push({ code: "LAYER_COUNT_OUT_OF_RANGE", message: "primer layers must be an integer 1..30" });
+    }
+    if (zeroArea) {
+      lines.push({
+        slotKey: "pl.primer",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.primer",
+        qtyExact: ZERO,
+        unit: "L",
+        packs: 0n,
+        unitPriceExact: null,
+        amountMinor: 0n,
+        status: "zero",
+        trace: [{ op: "primer", detail: "A = 0: no primer", exactValue: "0" }],
+      });
+    } else if (primer.rateLPerM2 === null || primer.rateLPerM2.n < 0n) {
+      errors.push({ code: "PRIMER_RATE_MISSING", message: "primer rate is required when primer is enabled (N-04)" });
+      lines.push({
+        slotKey: "pl.primer",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.primer",
+        qtyExact: null,
+        unit: "L",
+        packs: null,
+        unitPriceExact: null,
+        amountMinor: null,
+        status: "incomplete",
+        trace: [],
+      });
+    } else {
+      const litres = mul(
+        mul(areaM2, primer.rateLPerM2),
+        fromInt(BigInt(Math.max(1, Math.min(30, primer.layers)))),
+      );
+      const packL = primer.packL;
+      const packs: bigint | null = packL !== null && packL.n > 0n ? packsOf(litres, packL) : null;
+      if (packs === null) {
+        errors.push({ code: "PRIMER_PACK_MISSING", message: "primer pack size is required for a positive area (N-04)" });
+      }
+      const price = priceOf(packs, primer.packPriceMinor ?? null);
+      lines.push({
+        slotKey: "pl.primer",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.primer",
+        qtyExact: litres,
+        unit: "L",
+        packs,
+        ...price,
+        status: price.amountMinor === null ? "incomplete" : "complete",
+        trace: [
+          {
+            op: "primerL",
+            detail: `primerL = A × rate × layers = ${toDecimalString(litres)} L`,
+            exactValue: `${litres.n}/${litres.d}`,
+          },
+          ...(packs !== null
+            ? [{ op: "primerPacks", detail: `primerPacks = packs(primerL, packL) = ${packs}`, roundedTo: `${packs} packs` }]
+            : []),
+        ],
+      });
+    }
+  }
+
+  // Beacons (TZ §5.1): per non-panoramic wall with rawWall > 0 —
+  // lines[w] = ceil(width/step) + 1, perLine = ceil(H/beaconLength),
+  // base = Σ lines[w]×perLine, beacons = ceil(base × (1 + p(reserve))).
+  // A manual count overrides geometry (area-only input, TZ §5.1).
+  const beacons = input.beacons;
+  if (beacons?.enabled) {
+    if (beacons.stepM !== null && beacons.stepM.n <= 0n) {
+      errors.push({ code: "BEACON_STEP_INVALID", message: "beacon step must be positive (N-03)" });
+    }
+    if (beacons.beaconLengthM !== null && beacons.beaconLengthM.n <= 0n) {
+      errors.push({ code: "BEACON_LENGTH_INVALID", message: "beacon length must be positive (N-03)" });
+    }
+    if (beacons.pricePerPieceMinor !== null && beacons.pricePerPieceMinor.n < 0n) {
+      errors.push({ code: "PRICE_NEGATIVE", message: "beacon price must not be negative" });
+    }
+    const stepOk = beacons.stepM !== null && beacons.stepM.n > 0n;
+    const lengthOk = beacons.beaconLengthM !== null && beacons.beaconLengthM.n > 0n;
+    let base: bigint | null = null;
+    if (beacons.manualCount != null && beacons.manualCount > 0) {
+      base = BigInt(Math.trunc(beacons.manualCount));
+    } else if (beacons.walls && beacons.heightM && stepOk && lengthOk) {
+      base = beacons.walls.reduce((acc, w) => {
+        if (w.panoramic || isZero(w.rawWallM2) || w.rawWallM2.n < 0n) return acc;
+        const lineCount = ceilQty(div(w.widthM, beacons.stepM!)) + 1n;
+        const perLine = ceilQty(div(beacons.heightM!, beacons.beaconLengthM!));
+        return acc + lineCount * perLine;
+      }, 0n);
+    }
+    if (base === null) {
+      warnings.push({
+        code: "BEACONS_NOT_COMPUTED",
+        message: "beacons enabled but wall geometry or a manual count is missing (TZ §5.1)",
+      });
+    } else if (zeroArea || base === 0n) {
+      lines.push({
+        slotKey: "pl.beacons",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.beacons",
+        qtyExact: ZERO,
+        unit: "pcs",
+        packs: 0n,
+        unitPriceExact: null,
+        amountMinor: 0n,
+        status: "zero",
+        trace: [{ op: "beacons", detail: "no workable walls: no beacons", exactValue: "0" }],
+      });
+    } else {
+      const reserve = div(beacons.reservePct, fromInt(100n));
+      const count = ceilQty(mul(fromInt(base), add(fromInt(1n), reserve)));
+      const price = priceOf(count, beacons.pricePerPieceMinor ?? null);
+      lines.push({
+        slotKey: "pl.beacons",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.beacons",
+        qtyExact: fromInt(count),
+        unit: "pcs",
+        packs: count,
+        ...price,
+        status: price.amountMinor === null ? "incomplete" : "complete",
+        trace: [
+          { op: "beaconBase", detail: `base = Σ(ceil(width/step)+1) × ceil(H/len) = ${base}`, exactValue: `${base}` },
+          { op: "beacons", detail: `beacons = ceil(base × (1 + p(reserve))) = ${count}`, roundedTo: `${count} pcs` },
+        ],
+      });
+    }
+  }
+
+  // Mesh: meshM2 = A × (1 + p(reserve)); packs only when sold by rolls.
+  const mesh = input.mesh;
+  if (mesh?.enabled) {
+    if (mesh.priceMinor !== null && mesh.priceMinor.n < 0n) {
+      errors.push({ code: "PRICE_NEGATIVE", message: "mesh price must not be negative" });
+    }
+    if (mesh.soldByRoll && mesh.rollM2 !== null && mesh.rollM2.n <= 0n) {
+      errors.push({ code: "MESH_ROLL_INVALID", message: "mesh roll area must be positive (N-03)" });
+    }
+    if (zeroArea) {
+      lines.push({
+        slotKey: "pl.mesh",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.mesh",
+        qtyExact: ZERO,
+        unit: "m2",
+        packs: 0n,
+        unitPriceExact: null,
+        amountMinor: 0n,
+        status: "zero",
+        trace: [{ op: "mesh", detail: "A = 0: no mesh", exactValue: "0" }],
+      });
+    } else {
+      const reserve = div(mesh.reservePct, fromInt(100n));
+      const meshM2 = mul(areaM2, add(fromInt(1n), reserve));
+      const rollOk = !mesh.soldByRoll || (mesh.rollM2 !== null && mesh.rollM2.n > 0n);
+      const packs: bigint | null = rollOk ? (mesh.soldByRoll ? packsOf(meshM2, mesh.rollM2!) : null) : null;
+      if (!rollOk) {
+        errors.push({ code: "MESH_ROLL_MISSING", message: "mesh roll area is required when sold by rolls (N-04)" });
+      }
+      const unitPrice = mesh.priceMinor ?? null;
+      const amountMinor: MinorUnit | null =
+        unitPrice !== null && unitPrice.n >= 0n && (!mesh.soldByRoll || packs !== null)
+          ? roundMinor(mul(mesh.soldByRoll ? fromInt(packs!) : meshM2, unitPrice))
+          : null;
+      lines.push({
+        slotKey: "pl.mesh",
+        groupId: "MATERIALS",
+        labelKey: "line.plaster.mesh",
+        qtyExact: meshM2,
+        unit: "m2",
+        packs,
+        unitPriceExact: unitPrice !== null ? toExactQty(unitPrice) : null,
+        amountMinor,
+        status: amountMinor === null ? "incomplete" : "complete",
+        trace: [
+          {
+            op: "meshM2",
+            detail: `meshM2 = A × (1 + p(reserve)) = ${toDecimalString(meshM2)} m²`,
+            exactValue: `${meshM2.n}/${meshM2.d}`,
+          },
+          ...(packs !== null
+            ? [{ op: "meshRolls", detail: `meshRolls = packs(meshM2, rollM2) = ${packs}`, roundedTo: `${packs} rolls` }]
+            : []),
+        ],
+      });
+    }
+  }
+
+  // Delivery: fixed; explicitly chosen fixed costs remain at A = 0 (N-04).
+  const delivery = input.delivery;
+  if (delivery?.enabled) {
+    if (delivery.amountMinor !== null && delivery.amountMinor.n < 0n) {
+      errors.push({ code: "COST_NEGATIVE", message: "delivery must not be negative" });
+    }
+    const amount: MinorUnit | null =
+      delivery.amountMinor !== null && delivery.amountMinor.n >= 0n ? roundMinor(delivery.amountMinor) : null;
+    lines.push({
+      slotKey: "pl.delivery",
+      groupId: "DELIVERY",
+      labelKey: "line.plaster.delivery",
+      qtyExact: null,
+      unit: "",
+      packs: null,
+      unitPriceExact: null,
+      amountMinor: amount,
+      status: amount === null ? "incomplete" : amount === 0n ? "zero" : "complete",
+      trace: [{ op: "delivery", detail: "fixed delivery cost" }],
+    });
+  }
+
+  // Lifting: fixed total or per purchased mix bag (TZ §5.1).
+  const lifting = input.lifting;
+  if (lifting?.enabled) {
+    if (lifting.mode === "PER_BAG") {
+      if (lifting.pricePerBagMinor !== null && lifting.pricePerBagMinor.n < 0n) {
+        errors.push({ code: "COST_NEGATIVE", message: "lifting must not be negative" });
+      }
+      const unitPrice = lifting.pricePerBagMinor ?? null;
+      const amountMinor: MinorUnit | null =
+        unitPrice !== null && bagsToBuy !== null && unitPrice.n >= 0n
+          ? roundMinor(mul(fromInt(bagsToBuy), unitPrice))
+          : null;
+      lines.push({
+        slotKey: "pl.lifting",
+        groupId: "LIFTING",
+        labelKey: "line.plaster.lifting",
+        qtyExact: bagsToBuy !== null ? fromInt(bagsToBuy) : null,
+        unit: "bag",
+        packs: bagsToBuy,
+        unitPriceExact: unitPrice !== null ? toExactQty(unitPrice) : null,
+        amountMinor,
+        status: amountMinor === null ? "incomplete" : "complete",
+        trace: [{ op: "lifting", detail: `lifting = bagsToBuy × price (${bagsToBuy ?? "?"} bags)` }],
+      });
+    } else {
+      if (lifting.amountMinor !== null && lifting.amountMinor.n < 0n) {
+        errors.push({ code: "COST_NEGATIVE", message: "lifting must not be negative" });
+      }
+      const amount: MinorUnit | null =
+        lifting.amountMinor !== null && lifting.amountMinor.n >= 0n ? roundMinor(lifting.amountMinor) : null;
+      lines.push({
+        slotKey: "pl.lifting",
+        groupId: "LIFTING",
+        labelKey: "line.plaster.lifting",
+        qtyExact: null,
+        unit: "",
+        packs: null,
+        unitPriceExact: null,
+        amountMinor: amount,
+        status: amount === null ? "incomplete" : amount === 0n ? "zero" : "complete",
+        trace: [{ op: "lifting", detail: "fixed lifting cost" }],
+      });
+    }
+  }
+
+  return lines;
+}
+
+/**
  * Plaster of walls (PL, TZ §5.1), materials + labor.
  *
  * mixMass = A × layerMm × layerCount × q
@@ -148,12 +521,11 @@ export function calculatePlaster(input: PlasterInput): CalcResult {
   const warnings: CalcError[] = [];
   const lines: EstimateLine[] = [];
 
-  // Zero area: quantities are 0, no purchase, unknown price is not an issue (N-04).
+  // Zero area: quantities are 0, no purchase, unknown price is not an issue
+  // (N-04); explicitly chosen fixed delivery/lifting costs remain.
   if (isZero(input.areaM2)) {
-    return {
-      lines: [
-        {
-          slotKey: "pl.mix.bags",
+    const zeroMix: EstimateLine = {
+        slotKey: "pl.mix.bags",
           groupId: "MATERIALS",
           labelKey: "line.plaster.mix",
           qtyExact: ZERO,
@@ -163,8 +535,9 @@ export function calculatePlaster(input: PlasterInput): CalcResult {
           amountMinor: 0n,
           status: "zero",
           trace: [{ op: "area", detail: "A = 0: no mix, no purchase", exactValue: "0" }],
-        },
-      ],
+    };
+    return {
+      lines: [zeroMix, ...optionLines(input, input.areaM2, true, 0n, errors, warnings)],
       errors,
       warnings,
     };
@@ -187,6 +560,14 @@ export function calculatePlaster(input: PlasterInput): CalcResult {
     warnings.push({
       code: "THICKNESS_ZERO",
       message: "layer thickness is 0 with plastering enabled (N-04)",
+    });
+  }
+  // No datasheet limit field yet: warn above the 50 mm/layer hint threshold —
+  // a hint threshold, not a norm (TZ §5.1).
+  if (input.layerMm.n > 50n * input.layerMm.d) {
+    warnings.push({
+      code: "LAYER_THICKNESS_HIGH",
+      message: "layer thickness exceeds the 50 mm hint threshold (TZ §5.1)",
     });
   }
 
@@ -280,6 +661,9 @@ export function calculatePlaster(input: PlasterInput): CalcResult {
     status: laborAmount === null ? "incomplete" : "complete",
     trace: laborTrace,
   });
+
+  // Options (§5.1) join the estimate without touching the mix/labor lines.
+  lines.push(...optionLines(input, input.areaM2, false, bagsToBuy, errors, warnings));
 
   return { lines, errors, warnings };
 }
