@@ -4,7 +4,7 @@
  * and cascade delete.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { db, type ProjectRecord, type RoomRecord } from "../../data/db";
 import {
@@ -48,12 +48,10 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   // Stage 2: the tax-rate confirmation goes through the shared ConfirmDialog.
   const [pendingTaxRate, setPendingTaxRate] = useState<string | null>(null);
 
-  useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  async function refresh(): Promise<void> {
+  // The effect re-runs whenever refresh changes — refresh itself depends only
+  // on projectId, so this stays equivalent to the old [projectId] trigger
+  // without disabling exhaustive-deps.
+  const refresh = useCallback(async (): Promise<void> => {
     const prices = await loadPriceMap();
     const data = await loadProjectData(projectId);
     if (!data) {
@@ -80,7 +78,11 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     setTaxRateDraft(data.project.taxRatePct ?? "");
     setWarningsAccepted(false);
     setRows(roomRows);
-  }
+  }, [projectId]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   if (missing) {
     return (
@@ -374,7 +376,8 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       </section>
 
       <Button onClick={() => void addRoom()}>{t("project.addRoom")}</Button>
-      <p className="total project-total">
+      {/* The project total recomputes on every room change — announced politely. */}
+      <p className="total project-total" aria-live="polite">
         {t("project.projectTotal")}: {formatProjectMoney(projectTotal, project.currency, project.formatLocale)}
       </p>
       <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>

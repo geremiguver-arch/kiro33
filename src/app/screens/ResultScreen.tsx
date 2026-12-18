@@ -281,7 +281,8 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
         />
       ))}
 
-      <p className="total project-total">
+      {/* Recomputed live while adjustments and edits change — announced politely. */}
+      <p className="total project-total" aria-live="polite">
         {t("result.roomTotal")}: {formatMinor(roomTotal)}
       </p>
 
@@ -579,7 +580,7 @@ function AdjustmentsEditor({
           />
         )}
       </div>
-      <dl className="summary">
+      <dl className="summary" aria-live="polite">
         <dt>{t("result.subtotal")}</dt>
         <dd>{formatMinor(summary.subtotalMinor)}</dd>
         <dt>{t("result.markup")}</dt>
