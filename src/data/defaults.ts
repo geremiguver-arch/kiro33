@@ -43,6 +43,27 @@ export function usBagKg(): Rat {
   return massToKg(fromDecimalString("50"), "lb").si;
 }
 
+/**
+ * Demo price list (F-10): local materials with placeholder demo prices,
+ * integer minor units (cents). Demo values are flagged as such in the UI
+ * and are user-editable; they are never building norms.
+ */
+export interface PriceItemDefault {
+  id: string;
+  priceMinor: number;
+}
+
+export const DEFAULT_PRICE_LIST: readonly PriceItemDefault[] = [
+  { id: "plaster-mix-bag", priceMinor: 2550 },
+  { id: "primer-pack", priceMinor: 1800 },
+  { id: "beacons", priceMinor: 120 },
+  { id: "mesh-roll", priceMinor: 3200 },
+  { id: "tile-floor-box", priceMinor: 2800 },
+  { id: "tile-wall-box", priceMinor: 2400 },
+  { id: "glue-bag", priceMinor: 1650 },
+  { id: "grout-pack", priceMinor: 1200 },
+];
+
 /** Demo consumption for the US-01 scenario: 8 lb/(sq ft·in) — a test norm, not a standard. */
 export function usDemoQLbPerFt2PerIn(): Rat {
   return fromDecimalString("8");

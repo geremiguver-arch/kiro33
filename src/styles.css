@@ -1,7 +1,15 @@
+/* SmetaMaster stage 3 — mobile-first (F-13). 320px: no horizontal scroll,
+   large touch targets, estimate as cards; desktop stays clean. */
+
 :root {
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 body {
@@ -13,13 +21,174 @@ body {
 .app {
   max-width: 40rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 1rem 0.75rem 6rem;
 }
 
-dl {
+h1 {
+  font-size: 1.35rem;
+  margin: 0.5rem 0;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+h3 {
+  font-size: 1rem;
+  margin: 1rem 0 0.4rem;
+}
+
+.muted {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+/* Cards ---------------------------------------------------------------- */
+.card {
+  background: #fff;
+  border: 1px solid #e2e2e7;
+  border-radius: 10px;
+  padding: 0.75rem;
+  margin: 0.6rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  color: inherit;
+  text-decoration: none;
+  padding: 0.25rem 0.25rem 0.5rem;
+}
+
+.empty {
+  border: 1px dashed #c9c9cf;
+  border-radius: 10px;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  color: #555;
+  margin: 0.75rem 0;
+}
+
+.empty-title {
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+
+/* Buttons — large touch targets (F-13) --------------------------------- */
+.btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: #0a6cff;
+  color: #fff;
+}
+
+.btn-secondary {
+  background: #eef1f5;
+  color: #1c1c1e;
+  border-color: #d5d8de;
+}
+
+.btn-danger {
+  background: #fff;
+  color: #c62828;
+  border-color: #e5a3a3;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.35rem;
+}
+
+.confirm-text {
+  font-size: 0.9rem;
+  color: #8a1f1f;
+  width: 100%;
+}
+
+/* Fields ---------------------------------------------------------------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1 1 8rem;
+}
+
+.field input,
+.field select {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  font-size: 1rem;
+  border: 1px solid #c9c9cf;
+  border-radius: 8px;
+  background: #fff;
+  width: 100%;
+}
+
+.field input.invalid {
+  border-color: #c62828;
+}
+
+.field-error {
+  color: #c62828;
+  font-size: 0.8rem;
+}
+
+.field-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  flex: 1 1 8rem;
+}
+
+.toggle input {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.toggle-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+/* Summary dl ------------------------------------------------------------ */
+dl,
+.summary {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0.25rem 1rem;
+  margin: 0.4rem 0;
 }
 
 dt {
@@ -30,12 +199,213 @@ dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
+.wall-row {
+  display: contents;
+}
+
+.total {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-total {
+  font-size: 1.1rem;
+}
+
+/* Warnings and errors --------------------------------------------------- */
 .warning {
   color: #8a5300;
   background: #fff4e0;
   border: 1px solid #e8c78a;
   border-radius: 6px;
   padding: 0.25rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.errors {
+  color: #a11;
+  background: #fdeaea;
+  border: 1px solid #e5a3a3;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.errors ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* Lines / estimate cards ------------------------------------------------ */
+.line-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.source-badge {
+  font-size: 0.75rem;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  white-space: nowrap;
+}
+
+.source-badge.source-auto {
+  background: #e8f1ff;
+  color: #0a4dbb;
+}
+
+.source-badge.source-edited {
+  background: #fff1d6;
+  color: #8a5300;
+}
+
+.source-badge.source-manual {
+  background: #e6f5ea;
+  color: #1c6b34;
+}
+
+.amount-incomplete {
+  color: #8a5300;
+}
+
+/* Why? ------------------------------------------------------------------ */
+.why {
+  margin: 0.25rem 0;
+}
+
+.why-toggle,
+.linklike {
+  background: none;
+  border: none;
+  color: #0a6cff;
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 0.25rem 0;
+  min-height: 2rem;
+}
+
+.why-steps {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+  font-size: 0.85rem;
+  color: #444;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.why-op {
+  font-weight: 600;
+  margin-right: 0.4rem;
+}
+
+.why-exact,
+.why-rounded {
+  display: block;
+  color: #777;
+}
+
+/* Save badge ------------------------------------------------------------ */
+.save-badge {
+  font-size: 0.8rem;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  vertical-align: middle;
+}
+
+.save-saving {
+  background: #eef1f5;
+  color: #444;
+}
+
+.save-saved {
+  background: #e6f5ea;
+  color: #1c6b34;
+}
+
+.save-error {
+  background: #fdeaea;
+  color: #a11;
+}
+
+/* Back bar + bottom nav -------------------------------------------------- */
+.backbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
+}
+
+.backbar-title {
+  font-weight: 600;
+  color: #444;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: #fff;
+  border-top: 1px solid #e2e2e7;
+  z-index: 10;
+}
+
+.bottom-nav a {
+  flex: 1;
+  text-align: center;
+  padding: 0.9rem 0.25rem;
+  min-height: 2.75rem;
+  color: #555;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.bottom-nav a[aria-current="page"] {
+  color: #0a6cff;
+  font-weight: 600;
+}
+
+/* Loading skeletons ------------------------------------------------------ */
+.skeleton {
+  height: 4rem;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #ececf0 25%, #f6f6f8 50%, #ececf0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  margin: 0.6rem 0;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.save-row {
+  margin-top: 1rem;
+}
+
+/* Desktop: keep the same column, centered — the layout does not break. */
+@media (min-width: 640px) {
+  .app {
+    padding-top: 2rem;
+  }
+
+  .field-grid .field {
+    flex-basis: 12rem;
+  }
 }
