@@ -317,3 +317,61 @@ lists and backups, duplication exclusion, 30-day auto-purge, hard delete;
 the v4→v5 migration reading legacy records as alive; the one-time persist
 request, denied/missing/failing StorageManager paths and the Settings
 estimate; formatBytes.
+
+## v4 stage 4 — procurement list, room templates, price CSV
+
+- **Procurement list («список закупок»)** — `src/app/model/procurement.ts`
+  (pure) + `src/app/screens/ProcurementScreen.tsx` (`#/project/<id>/purchases`,
+  linked from the project screen next to PDF). Every work is re-estimated via
+  the reload path (`estimateFromRecords`), so the list always agrees with the
+  screens. Same material lines from different rooms merge into one row keyed
+  by the price-list id (a stable label→id map mirrors the `priceOf` calls in
+  workflow-estimate); purchase counts are the core's post-ceil pack counts —
+  the sum of per-work ceiled packs is conservative and is NOT re-ceiled
+  (several rooms each needing a fraction of a pack must buy one pack each).
+  Amounts are exact `MinorUnit` sums; a row with any unknown price shows the
+  amount dash and the total covers priced rows only (N-04). Lines without a
+  pack basis (labor, delivery, extras, manual) never enter the list — it
+  lists what to buy, not what to bill. **PDF decision:** the purchase list
+  exports as a CSV download (`name,category,unit,quantity,packs,amount`),
+  NOT as an estimate-PDF section — the PDF engine is untouched (zero
+  invasion) and keeps its billing-document shape.
+- **Room templates** — `src/data/templates.ts` over the new Dexie store
+  `roomTemplates`. **Migration decision:** schema v6 — a NEW store is a store
+  shape change, so a version bump is required (fields alone would not
+  justify one); the v6 upgrade only creates the empty store and touches no
+  existing record; app version and backup `schemaVersion` stay untouched.
+  A template is a named set of works (calculator + params JSON + manual
+  edits, identity stripped); «Save as template» on a room screen stores its
+  saved works; «Apply» on the project screen builds a new room in one
+  transaction with fresh UUIDs, `params.workUuid` remapped to the fresh work
+  id (the repo contract keys a work by it), and a null `resultJson` — the
+  template record is read but never mutated (purity pinned by test).
+  **Trash decision:** templates do NOT go to the trash — projects/rooms are
+  estimate records (soft delete keeps them restorable), a template is a
+  reusable definition with no estimate data and deletes permanently through
+  an explicit ConfirmDialog. Backups DO include templates (`data.roomTemplates`,
+  optional field, round-trip tested; a pre-v4 file imports as an empty store).
+- **Price CSV import/export** — `src/data/price-csv.ts`, UI on the price
+  screen. Columns: id (optional), name, category, price, unit; headers are
+  recognized latin/cyrillic, a headerless file reads the task's four columns
+  positionally. Delimiter `,` or `;` detected by count (ties → first seen);
+  a decimal price uses `.` or `,` (both present = ambiguous → rejected);
+  **a pure integer is minor units** (the storage form export writes — this
+  makes the round-trip byte-exact), a decimal is major units converted
+  half-up to minor. Parsing is pure and reports every rejected line with its
+  1-based line number and reason (missing name/price, unreadable price,
+  duplicate in file); duplicates keep the first row. The preview shows
+  accepted/rejected counts, the first rows and the reject list; the apply
+  runs in ONE transaction in «replace» (clear, then put) or «add» (merge by
+  id, rev bump) mode behind the shared ConfirmDialog — the §9.3 backup
+  pattern. Export writes the lossless form for the whole list (imported rows
+  included), so export→import is lossless (tested, including quoted names
+  with commas and escaped quotes).
+
+Tests added (26, on top of the untouched 406): procurement merge/pack-sum/
+empty/N-04 rows; template save/apply/purity/delete and the backup round-trip
+plus pre-v4 import; CSV primitives (delimiter detection, quoted cells,
+integer-vs-decimal price, comma decimal, slug ids), per-line rejections,
+empty and header-only files, replace/add apply and the export→import
+round-trip.

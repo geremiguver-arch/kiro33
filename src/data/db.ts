@@ -30,6 +30,12 @@
  * keeps records for 30 days before a hard purge. Non-indexed field, so no
  * store shape change and no upgrade pass is needed: legacy records without
  * the field read as alive.
+ *
+ * Version 6 (v4 stage 4): room templates — a new app-global store (a set of
+ * works with their settings, reusable across projects). A new store is a
+ * store-shape change, so the version bump is required; the upgrade creates
+ * the empty store and touches no existing record. Price CSV import fields
+ * (name/category/unit on price records) are non-indexed and ride along.
  */
 
 import Dexie, { type Table } from "dexie";
@@ -154,6 +160,41 @@ export interface PriceItemRecord {
   /** Price in integer minor units (cents); user-editable (F-10). */
   priceMinor: number;
   updatedAt: string;
+  /** Display name (v4 CSV import); catalog ids fall back to the i18n label. */
+  name?: string;
+  /** Free category tag from the CSV import (v4). */
+  category?: string;
+  /** Sale unit from the CSV import, e.g. "bag" (v4). */
+  unit?: string;
+}
+
+/** One work of a room template (v4 stage 4): the same payload a WorkRecord
+ * carries, minus the project/room identity and the result snapshot. */
+export interface RoomTemplateWork {
+  /** Unique within the template; a fresh workUuid is minted on apply. */
+  workUuid: string;
+  calculator: "PL" | "TI" | "PA";
+  params: Record<string, unknown>;
+  manualEdits: ManualEditData[];
+  order: number;
+}
+
+/**
+ * Room template (v4 stage 4): a named set of works with their settings,
+ * reusable across projects. App-global (not project-scoped). The trash does
+ * NOT touch templates — projects/rooms soft-delete as records, while a
+ * template is a reusable definition without estimate data; a delete button
+ * removes it permanently (documented in SPEC.md, v4 stage 4).
+ */
+export interface RoomTemplateRecord {
+  uuid: string;
+  rev: number;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Unit system the params were authored in; apply warns on a mismatch. */
+  unitSystem: UnitSystem;
+  works: RoomTemplateWork[];
 }
 
 export interface SettingsRecord {
@@ -174,6 +215,7 @@ export class SmetaMasterDb extends Dexie {
   works!: Table<WorkRecord, string>;
   priceList!: Table<PriceItemRecord, string>;
   settings!: Table<SettingsRecord, string>;
+  roomTemplates!: Table<RoomTemplateRecord, string>;
 
   constructor() {
     super("smetamaster");
@@ -248,6 +290,21 @@ export class SmetaMasterDb extends Dexie {
       priceList: "id",
       settings: "key",
     });
+    // v6 (v4 stage 4): room templates — a NEW store, so the version bump is
+    // required. The store declares only its primary key; the upgrade pass
+    // exists to create it cleanly and touch nothing else.
+    this.version(6)
+      .stores({
+        projects: "uuid, updatedAt, name",
+        rooms: "uuid, projectUuid, order",
+        works: "uuid, projectUuid, order, roomUuids",
+        priceList: "id",
+        settings: "key",
+        roomTemplates: "uuid",
+      })
+      .upgrade(async () => {
+        // Empty by definition: the store did not exist before v6.
+      });
   }
 }
 

@@ -22,7 +22,8 @@ export function uuid(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function nowIso(): string {
+/** UTC ISO timestamp for record stamps; exported for sibling data modules. */
+export function nowIso(): string {
   return new Date().toISOString();
 }
 

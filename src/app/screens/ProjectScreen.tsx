@@ -17,6 +17,7 @@ import {
   trashRoom,
   uuid,
 } from "../../data/repo";
+import { applyRoomTemplate, listRoomTemplates, type RoomTemplateSummary } from "../../data/templates";
 import { regionProfile } from "../../data/regions";
 import { areaDisplay, estimateFromRecords, projectTaxSpec, computeRoomSummary } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
@@ -47,6 +48,10 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const [warningsAccepted, setWarningsAccepted] = useState(false);
   // Stage 2: the tax-rate confirmation goes through the shared ConfirmDialog.
   const [pendingTaxRate, setPendingTaxRate] = useState<string | null>(null);
+  // v4 stage 4: room templates available to apply to this project.
+  const [templates, setTemplates] = useState<RoomTemplateSummary[]>([]);
+  const [pendingTemplate, setPendingTemplate] = useState<RoomTemplateSummary | null>(null);
+  const [templateApplied, setTemplateApplied] = useState(false);
 
   // The effect re-runs whenever refresh changes — refresh itself depends only
   // on projectId, so this stays equivalent to the old [projectId] trigger
@@ -78,6 +83,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     setTaxRateDraft(data.project.taxRatePct ?? "");
     setWarningsAccepted(false);
     setRows(roomRows);
+    setTemplates(await listRoomTemplates());
   }, [projectId]);
 
   useEffect(() => {
@@ -187,6 +193,25 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     await refresh();
   }
 
+  /** Applies a template through the confirmed flow; navigates to the new room. */
+  function applyTemplate(template: RoomTemplateSummary): void {
+    setPendingTemplate(template);
+  }
+
+  async function confirmApplyTemplate(): Promise<void> {
+    if (pendingTemplate === null || project === null) return;
+    const existing = await db.rooms.where("projectUuid").equals(projectId).toArray();
+    const newRoomUuid = await applyRoomTemplate(
+      pendingTemplate.uuid,
+      projectId,
+      existing.length,
+      `${pendingTemplate.name}`,
+      project.unitSystem,
+    );
+    setPendingTemplate(null);
+    setTemplateApplied(true);
+    location.hash = `#/project/${projectId}/room/${newRoomUuid}`;
+  }
   return (
     <main className="app">
       <BackBar title={project.name} backHref="#/" />
@@ -376,12 +401,37 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       </section>
 
       <Button onClick={() => void addRoom()}>{t("project.addRoom")}</Button>
+
+      <h2>{t("templates.title")}</h2>
+      {templates.length === 0 && <div className="empty">{t("templates.empty")}</div>}
+      {templates.map((template) => (
+        <article key={template.uuid} className="card">
+          <strong>{template.name}</strong>
+          <span className="muted">
+            {t("templates.works", { count: template.workCount })} · {template.unitSystem}
+          </span>
+          <div className="row-actions">
+            <Button kind="secondary" onClick={() => applyTemplate(template)}>
+              {t("templates.apply")}
+            </Button>
+          </div>
+        </article>
+      ))}
+      {templateApplied && (
+        <p className="muted" role="status">
+          {t("templates.applied")}
+        </p>
+      )}
+
       {/* The project total recomputes on every room change — announced politely. */}
       <p className="total project-total" aria-live="polite">
         {t("project.projectTotal")}: {formatProjectMoney(projectTotal, project.currency, project.formatLocale)}
       </p>
       <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>
         {t("pdf.open")}
+      </a>
+      <a className="btn btn-secondary" href={`#/project/${projectId}/purchases`}>
+        {t("procurement.title")}
       </a>
       {pendingTaxRate !== null && (
         <ConfirmDialog
@@ -396,6 +446,15 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
             setTaxRateDraft(currentTaxRatePct ?? "");
             setTaxStatus("idle");
           }}
+        />
+      )}
+      {pendingTemplate !== null && (
+        <ConfirmDialog
+          message={t("templates.applyConfirm")}
+          onConfirm={() => {
+            void confirmApplyTemplate().catch(() => setPendingTemplate(null));
+          }}
+          onCancel={() => setPendingTemplate(null)}
         />
       )}
       <BottomNav current="projects" />

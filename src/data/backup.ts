@@ -12,7 +12,7 @@
  * asks for the password before re-parsing.
  */
 
-import { db, type PriceItemRecord, type ProjectRecord, type RoomRecord, type SettingsRecord, type WorkRecord } from "./db";
+import { db, type PriceItemRecord, type ProjectRecord, type RoomRecord, type RoomTemplateRecord, type SettingsRecord, type WorkRecord } from "./db";
 import { BACKUP_EXPORT_AT_KEY, LAST_SEEN_AT_KEY, uuid } from "./repo";
 import { PERSIST_REQUESTED_KEY } from "./persist";
 
@@ -42,6 +42,8 @@ export interface BackupData {
   readonly works: WorkRecord[];
   readonly priceList: PriceItemRecord[];
   readonly settings: SettingsRecord[];
+  /** v4 stage 4: room templates; absent in pre-v4 backups (import reads []). */
+  readonly roomTemplates?: RoomTemplateRecord[];
 }
 
 export interface BackupFile {
@@ -97,7 +99,16 @@ export async function exportBackup(): Promise<BackupFile> {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     dbRev: db.verno,
-    data: { projects, rooms, works, priceList, settings },
+    data: {
+      projects,
+      rooms,
+      works,
+      priceList,
+      settings,
+      // v4 stage 4: templates always ship (they are reusable definitions,
+      // not trash); the optional field keeps the reader backward compatible.
+      roomTemplates: await db.roomTemplates.toArray(),
+    },
   };
 }
 
@@ -184,6 +195,10 @@ export function parseBackupJson(json: string): BackupFile {
       works: requireArray(data["works"], "works", "uuid") as unknown as WorkRecord[],
       priceList: requireArray(data["priceList"], "priceList", "id") as unknown as PriceItemRecord[],
       settings: requireArray(data["settings"], "settings", "key") as unknown as SettingsRecord[],
+      // Pre-v4 backups carry no roomTemplates; an array shape is enforced.
+      ...(data["roomTemplates"] !== undefined
+        ? { roomTemplates: requireArray(data["roomTemplates"], "roomTemplates", "uuid") as unknown as RoomTemplateRecord[] }
+        : {}),
     },
   };
 }
@@ -193,7 +208,9 @@ export function parseBackupJson(json: string): BackupFile {
  * record lands or the previous database stays intact (§10).
  */
 export async function importBackup(backup: BackupFile): Promise<void> {
-  await db.transaction("rw", db.projects, db.rooms, db.works, db.priceList, db.settings, async () => {
+  // Six tables exceed the individual-table overloads; the array form is the
+  // documented Dexie path for many-table transactions.
+  await db.transaction("rw", [db.projects, db.rooms, db.works, db.priceList, db.settings, db.roomTemplates], async () => {
     // Device state (persist request, last export) never travels in a backup,
     // so a replace-import must carry it across its own settings clear.
     const deviceState = await db.settings.where("key").anyOf([...INTERNAL_SETTINGS_KEYS]).toArray();
@@ -203,12 +220,14 @@ export async function importBackup(backup: BackupFile): Promise<void> {
       db.works.clear(),
       db.priceList.clear(),
       db.settings.clear(),
+      db.roomTemplates.clear(),
     ]);
     await db.projects.bulkPut(backup.data.projects);
     await db.rooms.bulkPut(backup.data.rooms);
     await db.works.bulkPut(backup.data.works);
     await db.priceList.bulkPut(backup.data.priceList);
     await db.settings.bulkPut(backup.data.settings);
+    await db.roomTemplates.bulkPut(backup.data.roomTemplates ?? []);
     if (deviceState.length > 0) await db.settings.bulkPut(deviceState);
   });
 }

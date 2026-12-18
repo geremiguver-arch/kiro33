@@ -11,8 +11,9 @@
 
 import { useEffect, useState } from "react";
 import { t } from "../../i18n";
-import { db, type OpeningGroupData, type RoomRecord } from "../../data/db";
+import { db, type OpeningGroupData, type RoomRecord, type WorkRecord } from "../../data/db";
 import { loadPriceMap, saveRoomWithWorks, uuid, worksOfRoom } from "../../data/repo";
+import { saveRoomAsTemplate } from "../../data/templates";
 import {
   areaDisplay,
   computeRoomSummary,
@@ -47,6 +48,12 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   // Stage 2: the panorama question for a new opening group goes through the
   // shared ConfirmDialog instead of window.confirm.
   const [pendingOpeningKind, setPendingOpeningKind] = useState<"door" | "window" | null>(null);
+  // v4 stage 4: save this room's works as a reusable room template.
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [templateFlash, setTemplateFlash] = useState(false);
+  /** The last saved work records of this room — a template stores those. */
+  const [savedWorks, setSavedWorks] = useState<WorkRecord[]>([]);
 
   useEffect(() => {
     void (async () => {
@@ -64,6 +71,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
       const workRecords = await worksOfRoom(projectId, roomId);
       setPrices(loadedPrices);
       setRoom(loadedRoom);
+      setSavedWorks(workRecords);
       setWorks(
         workRecords.map((w) => ({
           workUuid: w.uuid,
@@ -379,7 +387,46 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         <a className="btn btn-secondary" href={`#/project/${projectId}/room/${roomId}/result`}>
           {t("result.title")}
         </a>
+        {room !== null && works !== null && works.length > 0 && (
+          <Button
+            kind="secondary"
+            onClick={() => {
+              setTemplateName(t("templates.nameFromRoom", { room: room.name }));
+              setSavingTemplate(true);
+            }}
+          >
+            {t("templates.saveAsTemplate")}
+          </Button>
+        )}
       </div>
+
+      {savingTemplate && room !== null && works !== null && (
+        <section aria-label={t("templates.saveAsTemplate")}>
+          <TextField
+            label={t("templates.templateName")}
+            value={templateName}
+            onChange={setTemplateName}
+          />
+          <div className="row-actions">
+            <Button
+              disabled={templateName.trim() === ""}
+              onClick={() => {
+                void saveRoomAsTemplate(room, savedWorks, templateName.trim()).then(() => {
+                  setSavingTemplate(false);
+                  setTemplateFlash(true);
+                  window.setTimeout(() => setTemplateFlash(false), 1500);
+                });
+              }}
+            >
+              {t("common.save")}
+            </Button>
+            <Button kind="secondary" onClick={() => setSavingTemplate(false)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </section>
+      )}
+      {templateFlash && <p className="muted">{t("templates.saved")}</p>}
 
       {pendingOpeningKind !== null && (
         <ConfirmDialog
