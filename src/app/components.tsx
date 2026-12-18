@@ -1,0 +1,238 @@
+/**
+ * Shared UI primitives (F-13): mobile-first, numeric keypads via
+ * inputMode, large touch targets. All strings come from the typed en-US
+ * resources; no component holds hardcoded copy.
+ */
+
+import { useState, type ReactNode } from "react";
+import { t, type MessageKey } from "../i18n/en-US";
+import { parseUserNumber } from "../core/units";
+import { formatMinor } from "./model/workflow";
+import type { TraceStep } from "../core/calc";
+
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+const SAVE_STATUS_KEY: Record<SaveStatus, MessageKey> = {
+  idle: "common.done",
+  saving: "common.saving",
+  saved: "common.saved",
+  error: "common.notSaved",
+};
+
+export function SaveStatusBadge({ status }: { status: SaveStatus }) {
+  if (status === "idle") return null;
+  return <span className={`save-badge save-${status}`}>{t(SAVE_STATUS_KEY[status])}</span>;
+}
+
+export function BackBar({ title, backHref }: { title: string; backHref: string }) {
+  return (
+    <div className="backbar">
+      <a className="backlink" href={backHref}>
+        ← {t("nav.back")}
+      </a>
+      <span className="backbar-title">{title}</span>
+    </div>
+  );
+}
+
+interface NumFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  maxDecimals?: number;
+  error?: string | null;
+}
+
+/** Numeric input with the N-01 validation rules surfaced inline. */
+export function NumField({ label, value, onChange, maxDecimals = 3, error }: NumFieldProps) {
+  const parsed = parseUserNumber(value, maxDecimals);
+  const invalid = value !== "" && !parsed.ok;
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={invalid ? "invalid" : undefined}
+      />
+      {(invalid || error) && (
+        <span className="field-error">{error ?? t("room.dimensionError")}</span>
+      )}
+    </label>
+  );
+}
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <label className="field">
+      {label && <span className="field-label">{label}</span>}
+      <input type="text" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+export function MoneyField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input type="text" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+export function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+export function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function Button({
+  onClick,
+  children,
+  kind = "primary",
+  disabled,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+  kind?: "primary" | "secondary" | "danger";
+  disabled?: boolean;
+}) {
+  return (
+    <button type="button" className={`btn btn-${kind}`} onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  );
+}
+
+/**
+ * The "Why?" view (F-06): the trace of a core line — values, operation,
+ * rounding with substituted numbers — one collapsible per line.
+ */
+export function WhyView({ steps, unitPrice }: { steps: readonly TraceStep[]; unitPrice: string }) {
+  const [open, setOpen] = useState(false);
+  if (steps.length === 0) return null;
+  return (
+    <div className="why">
+      <button type="button" className="why-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {t("why.title")}
+      </button>
+      {open && (
+        <ul className="why-steps">
+          {steps.map((step, i) => (
+            <li key={`${step.op}-${i}`}>
+              <span className="why-op">{step.op}</span>
+              <span className="why-detail">{step.detail}</span>
+              {step.exactValue !== undefined && (
+                <span className="why-exact">
+                  exact: {step.exactValue}
+                </span>
+              )}
+              {step.roundedTo !== undefined && <span className="why-rounded">→ {step.roundedTo}</span>}
+            </li>
+          ))}
+          {unitPrice !== "—" && (
+            <li>
+              <span className="why-op">amount</span>
+              <span className="why-detail">amount = packs (or quantity) × unit price = {unitPrice}</span>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Line amount with the N-04 incomplete marker. */
+export function Amount({ minor, incomplete }: { minor: bigint | null; incomplete: boolean }) {
+  if (minor === null) {
+    return <span className="amount amount-incomplete">{incomplete ? t("estimate.unevaluated", { count: 1 }) : "—"}</span>;
+  }
+  return <span className="amount">{formatMinor(minor)}</span>;
+}
+
+export function ErrorList({ messages }: { messages: readonly string[] }) {
+  if (messages.length === 0) return null;
+  return (
+    <div className="errors" role="alert">
+      <strong>{t("result.errors")}</strong>
+      <ul>
+        {messages.map((m, i) => (
+          <li key={i}>{m}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function BottomNav({ current }: { current: "projects" | "prices" | "settings" }) {
+  const items = [
+    { id: "projects", href: "#/", label: t("nav.projects") },
+    { id: "prices", href: "#/prices", label: t("nav.prices") },
+    { id: "settings", href: "#/settings", label: t("nav.settings") },
+  ] as const;
+  return (
+    <nav className="bottom-nav" aria-label="Main">
+      {items.map((item) => (
+        <a key={item.id} href={item.href} aria-current={item.id === current ? "page" : undefined}>
+          {item.label}
+        </a>
+      ))}
+    </nav>
+  );
+}

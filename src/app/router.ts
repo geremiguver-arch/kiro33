@@ -1,0 +1,41 @@
+/**
+ * Hash router (no dependency): #/ , #/project/<id>, #/project/<id>/room/<id>,
+ * #/project/<id>/room/<id>/result, #/prices, #/settings.
+ */
+
+import { useEffect, useState } from "react";
+
+export type Route =
+  | { name: "projects" }
+  | { name: "project"; projectId: string }
+  | { name: "room"; projectId: string; roomId: string }
+  | { name: "result"; projectId: string; roomId: string }
+  | { name: "prices" }
+  | { name: "settings" }
+  | { name: "unknown" };
+
+export function parseRoute(hash: string): Route {
+  const path = hash.replace(/^#/, "").replace(/\/+$/, "");
+  const parts = path.split("/").filter((p) => p !== "");
+  if (parts.length === 0) return { name: "projects" };
+  if (parts[0] === "prices") return { name: "prices" };
+  if (parts[0] === "settings") return { name: "settings" };
+  if (parts[0] === "project" && parts[1] !== undefined) {
+    if (parts[2] === "room" && parts[3] !== undefined) {
+      if (parts[4] === "result") return { name: "result", projectId: parts[1], roomId: parts[3] };
+      return { name: "room", projectId: parts[1], roomId: parts[3] };
+    }
+    return { name: "project", projectId: parts[1] };
+  }
+  return { name: "unknown" };
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
+  useEffect(() => {
+    const onChange = (): void => setRoute(parseRoute(location.hash));
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return route;
+}
