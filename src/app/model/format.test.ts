@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatMinorPlain } from "./format";
+import { formatBytes, formatDate, formatMinorPlain } from "./format";
 
 describe("formatMinorPlain (v3 stage 2: no float in money paths)", () => {
   it("renders exact major.minor from integer minor units", () => {
@@ -36,5 +36,21 @@ describe("formatBytes (v3 storage estimate)", () => {
     expect(formatBytes(2.5 * 1024 * 1024)).toBe("2.5 MB");
     expect(formatBytes(1024 * 1024 * 1024)).toBe("1.00 GB");
     expect(formatBytes(3.75 * 1024 * 1024 * 1024)).toBe("3.75 GB");
+  });
+});
+
+describe("formatDate (v4 trash listing: deletion date)", () => {
+  // Noon UTC, so any timezone offset within ±12 h stays on the same date.
+  const NOON = "2026-12-18T12:00:00Z";
+
+  it("renders a medium localized date", () => {
+    expect(formatDate(NOON, "en-US")).toBe("Dec 18, 2026");
+  });
+
+  it("follows the UI locale, not the host default", () => {
+    const ru = formatDate(NOON, "ru-RU");
+    expect(ru).toContain("2026");
+    expect(ru).toContain("18");
+    expect(ru).not.toBe(formatDate(NOON, "en-US"));
   });
 });

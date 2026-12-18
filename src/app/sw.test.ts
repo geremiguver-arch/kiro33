@@ -232,3 +232,64 @@ describe("SW-01 / NAV-03: navigation network-first with timeout", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("SW-01 / v4: navigation caches only a genuine app-shell page", () => {
+  /** Lets the SW's floating cache.put promise settle before the assertions. */
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a 200 with a non-HTML body (captive portal stub) is shown but never cached", async () => {
+    const worker = await loadWorker({
+      fetchImpl: vi.fn(() =>
+        Promise.resolve(new Response("captive portal stub", { headers: { "Content-Type": "text/plain" } })),
+      ) as unknown as typeof fetch,
+    });
+    const cache = await worker.open(worker.cacheName);
+    await cache.put("/", new Response("<html>cached shell</html>"));
+
+    const response = await worker.fireFetch(makeRequest("navigate"));
+    await flush();
+
+    // The user still sees what the network answered...
+    expect(response).toBeDefined();
+    expect(await response!.text()).toBe("captive portal stub");
+    // ...but the cached shell is untouched — it keeps serving offline.
+    const cachedShell = await cache.match("/");
+    expect(await cachedShell!.text()).toBe("<html>cached shell</html>");
+  });
+
+  it("an error-status navigation response is never cached either", async () => {
+    const worker = await loadWorker({
+      fetchImpl: vi.fn(() => Promise.resolve(new Response("<html>hosting error</html>", { status: 500 }))) as unknown as typeof fetch,
+    });
+    const cache = await worker.open(worker.cacheName);
+    await cache.put("/", new Response("<html>cached shell</html>"));
+
+    const response = await worker.fireFetch(makeRequest("navigate"));
+    await flush();
+
+    expect(response!.status).toBe(500);
+    const cachedShell = await cache.match("/");
+    expect(await cachedShell!.text()).toBe("<html>cached shell</html>");
+  });
+
+  it("a 200 text/html navigation refreshes the cached shell", async () => {
+    const worker = await loadWorker({
+      fetchImpl: vi.fn(() =>
+        Promise.resolve(new Response("<html>fresh shell</html>", { headers: { "Content-Type": "text/html; charset=utf-8" } })),
+      ) as unknown as typeof fetch,
+    });
+    const cache = await worker.open(worker.cacheName);
+    await cache.put("/", new Response("<html>cached shell</html>"));
+
+    const response = await worker.fireFetch(makeRequest("navigate"));
+    await flush();
+
+    expect(await response!.text()).toBe("<html>fresh shell</html>");
+    const cachedShell = await cache.match("/");
+    expect(await cachedShell!.text()).toBe("<html>fresh shell</html>");
+  });
+});

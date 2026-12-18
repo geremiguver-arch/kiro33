@@ -13,7 +13,7 @@
  */
 
 import { db, type PriceItemRecord, type ProjectRecord, type RoomRecord, type SettingsRecord, type WorkRecord } from "./db";
-import { BACKUP_EXPORT_AT_KEY, uuid } from "./repo";
+import { BACKUP_EXPORT_AT_KEY, LAST_SEEN_AT_KEY, uuid } from "./repo";
 import { PERSIST_REQUESTED_KEY } from "./persist";
 
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -27,7 +27,7 @@ export const BACKUP_REMINDER_DAYS = 14;
  * break the "request exactly once" contract), and the last-export date is
  * meaningless on another device.
  */
-const INTERNAL_SETTINGS_KEYS: ReadonlySet<string> = new Set([PERSIST_REQUESTED_KEY, BACKUP_EXPORT_AT_KEY]);
+const INTERNAL_SETTINGS_KEYS: ReadonlySet<string> = new Set([PERSIST_REQUESTED_KEY, BACKUP_EXPORT_AT_KEY, LAST_SEEN_AT_KEY]);
 
 /**
  * Import refuses files above this size before parsing (§9.3): a backup is a

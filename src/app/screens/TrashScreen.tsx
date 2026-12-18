@@ -5,8 +5,9 @@
  */
 
 import { useEffect, useState } from "react";
-import { t } from "../../i18n";
-import { deleteProjectCascade, deleteRoomForever, listTrash, purgeExpiredTrash, restoreProject, restoreRoom, TRASH_RETENTION_DAYS, type TrashEntry } from "../../data/repo";
+import { t, getUiLocale } from "../../i18n";
+import { deleteProjectCascade, deleteRoomForever, listTrash, markSeen, purgeExpiredTrash, restoreProject, restoreRoom, TRASH_RETENTION_DAYS, type TrashEntry } from "../../data/repo";
+import { formatDate } from "../model/format";
 import { BackBar, BottomNav, Button } from "../components";
 
 function daysBetween(iso: string, now: Date): number {
@@ -21,6 +22,9 @@ export function TrashScreen() {
 
   useEffect(() => {
     void (async () => {
+      // Clock watermark first (v4): the sweep must see the observed instant
+      // before it runs, so a backward clock jump is always detected.
+      await markSeen();
       // Auto-clean on open (v3): expired items are removed before listing.
       try {
         const removed = await purgeExpiredTrash();
@@ -90,7 +94,7 @@ export function TrashScreen() {
         <article key={`${entry.kind}-${entry.uuid}`} className="card">
           <strong>{entry.name}</strong>
           <span className="muted">{entry.kind === "project" ? t("trash.projectKind") : t("trash.roomKind")}</span>
-          <span className="muted">{t("trash.deletedDaysAgo", { count: daysBetween(entry.deletedAt, now) })}</span>
+          <span className="muted">{t("trash.deletedOn", { date: formatDate(entry.deletedAt, getUiLocale()) })}</span>
           <span className="muted">{t("trash.expiresIn", { count: Math.max(0, TRASH_RETENTION_DAYS - daysBetween(entry.deletedAt, now)) })}</span>
           {confirmForever === `${entry.kind}-${entry.uuid}` ? (
             <div className="row-actions">

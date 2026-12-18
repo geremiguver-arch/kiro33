@@ -141,6 +141,40 @@ export async function deleteProjectCascade(projectUuid: string): Promise<void> {
 /** Days a record stays in the trash before the auto-purge removes it. */
 export const TRASH_RETENTION_DAYS = 30;
 
+// Clock-jump guard (v4): the purge is irreversible, so a wrong system clock
+// must never arm it. `lastSeenAt` is a monotonic watermark — the newest
+// instant ever observed on this device, updated on every app start and
+// every trash open. If the wall clock falls behind it, the clock was moved
+// back and the sweep waits until the clock catches up again.
+export const LAST_SEEN_AT_KEY = "lastSeenAt";
+
+export async function loadLastSeenAt(): Promise<string | null> {
+  const record = await db.settings.get(LAST_SEEN_AT_KEY);
+  const value = record?.value;
+  if (value && typeof value === "object" && typeof (value as Record<string, unknown>)["lastSeenAt"] === "string") {
+    return (value as { lastSeenAt: string }).lastSeenAt;
+  }
+  return null;
+}
+
+/** Records the observation instant; never lowered by a backward clock jump. */
+export async function markSeen(now: Date = new Date()): Promise<void> {
+  const existing = await loadLastSeenAt();
+  if (existing !== null && new Date(existing).getTime() >= now.getTime()) return;
+  await db.settings.put({ key: LAST_SEEN_AT_KEY, value: { lastSeenAt: now.toISOString() }, updatedAt: nowIso() });
+}
+
+/**
+ * Expired = soft-deleted longer than TRASH_RETENTION_DAYS ago. A deletion
+ * stamp in the future (clock set ahead) never counts as expired — the age
+ * of such a record is not trusted until the clock passes it honestly.
+ */
+function isExpired(deletedAt: string | undefined, cutoff: string, now: string): boolean {
+  if (deletedAt === undefined) return false;
+  if (deletedAt > now) return false;
+  return deletedAt < cutoff;
+}
+
 /** Soft delete keeps the record but hides it everywhere; one timestamp marks the whole cascade. */
 function markDeleted<T extends { deletedAt?: string }>(record: T, deletedAt: string): T & { deletedAt: string } {
   return { ...record, deletedAt };
@@ -257,13 +291,20 @@ export async function deleteRoomForever(projectUuid: string, roomUuid: string): 
  * removed top-level items. Safe to run at any time (app start, trash open).
  */
 export async function purgeExpiredTrash(now: Date = new Date()): Promise<number> {
+  // Clock backward (v4): the wall clock is behind the last observed instant,
+  // so nothing can be trusted as expired yet — the sweep waits until the
+  // clock is stable again (now ≥ lastSeenAt). The safe direction is keep.
+  const lastSeen = await loadLastSeenAt();
+  if (lastSeen !== null && now.getTime() < new Date(lastSeen).getTime()) return 0;
+
+  const nowIso_ = now.toISOString();
   const cutoff = new Date(now.getTime() - TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   let purged = 0;
   await db.transaction("rw", db.projects, db.rooms, db.works, async () => {
     const projects = await db.projects.toArray();
     const rooms = await db.rooms.toArray();
 
-    const expiredProjects = projects.filter((p) => p.deletedAt !== undefined && p.deletedAt < cutoff);
+    const expiredProjects = projects.filter((p) => isExpired(p.deletedAt, cutoff, nowIso_));
     const expiredProjectIds = new Set(expiredProjects.map((p) => p.uuid));
     const projectById = new Map(projects.map((p) => [p.uuid, p]));
 
@@ -271,7 +312,7 @@ export async function purgeExpiredTrash(now: Date = new Date()): Promise<number>
     // trash overwrites the room's timestamp, so a stale room always points
     // at a live project — or at nothing, an orphan from older data).
     const expiredRooms = rooms.filter((room) => {
-      if (room.deletedAt === undefined || room.deletedAt >= cutoff) return false;
+      if (!isExpired(room.deletedAt, cutoff, nowIso_)) return false;
       const owner = projectById.get(room.projectUuid);
       return owner === undefined || owner.deletedAt === undefined;
     });
