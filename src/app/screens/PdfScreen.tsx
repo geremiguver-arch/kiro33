@@ -4,8 +4,8 @@
  * screen closes; every button works offline.
  */
 
-import { useEffect, useState } from "react";
-import { t } from "../../i18n/en-US";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { t, getUiLocale, subscribeUiLocale } from "../../i18n";
 import { db } from "../../data/db";
 import { loadPriceMap, loadProfile } from "../../data/repo";
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
@@ -21,6 +21,7 @@ export function PdfScreen({ projectId }: { projectId: string }) {
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
 
+  const uiLocale = useSyncExternalStore(subscribeUiLocale, getUiLocale);
   useEffect(() => {
     let url: string | null = null;
     void (async () => {
@@ -43,7 +44,7 @@ export function PdfScreen({ projectId }: { projectId: string }) {
           project: { name: project.name, address: project.address, clientName: project.clientName },
           rooms: projectPdfRooms(project, rooms, works, prices),
           labeler: projectLabeler(project),
-          editedSuffix: "(edited)",
+          editedSuffix: t("pdf.editedSuffix"),
           currency: project.currency,
           formatLocale: project.formatLocale,
           taxLabel,
@@ -64,7 +65,8 @@ export function PdfScreen({ projectId }: { projectId: string }) {
     return () => {
       if (url !== null) URL.revokeObjectURL(url);
     };
-  }, [projectId]);
+    // uiLocale: the document is regenerated in the active UI language.
+  }, [projectId, uiLocale]);
 
   if (missing) {
     return (

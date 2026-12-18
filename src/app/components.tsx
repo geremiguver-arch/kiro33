@@ -5,7 +5,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { t, type MessageKey } from "../i18n/en-US";
+import { t, type MessageKey } from "../i18n";
 import { parseUserNumber } from "../core/units";
 import { formatMinor } from "./model/workflow";
 import type { TraceStep } from "../core/calc";

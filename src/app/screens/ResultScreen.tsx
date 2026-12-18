@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { enUS, t, GROUP_LABEL_KEYS, type MessageKey } from "../../i18n/en-US";
+import { enUS, t, GROUP_LABEL_KEYS, type MessageKey } from "../../i18n";
 import { db, type ManualEditData, type ProjectRecord, type RoomRecord, type WorkRecord } from "../../data/db";
 import { loadPriceMap, loadProfile, saveRoomWithWorks, worksOfRoom } from "../../data/repo";
 import {
@@ -134,7 +134,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
         },
       ],
       labeler: projectLabeler(project),
-      editedSuffix: "(edited)",
+      editedSuffix: t("pdf.editedSuffix"),
       currency: project.currency,
       formatLocale: project.formatLocale,
       taxLabel: t(`tax.${project.taxType}`),

@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { t } from "../../i18n/en-US";
+import { t } from "../../i18n";
 import { db, type ProjectRecord } from "../../data/db";
 import { createProject, deleteProjectCascade, duplicateProject, loadPriceMap, renameProject } from "../../data/repo";
 import { estimateFromRecords } from "../model/workflow";

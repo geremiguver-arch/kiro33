@@ -10,6 +10,7 @@
  * errors; an unknown price renders as "—" and never as zero.
  */
 
+import { enUS, t, type MessageKey } from "../i18n";
 import {
   type CalcError,
   type EstimateGroupId,
@@ -149,6 +150,16 @@ function groupLines(lines: readonly EffectiveLine[], order: readonly EstimateGro
   return map;
 }
 
+/**
+ * Warning text for the document: the localized warning string when the code
+ * has an i18n key, otherwise the raw core message (§9.2, N-04: reasons are
+ * printed, never hidden).
+ */
+function warningText(w: CalcError): string {
+  const key = `warning.${w.code}` as MessageKey;
+  return key in enUS ? t(key) : w.message;
+}
+
 export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData {
   const groupOrder: EstimateGroupId[] = ["MATERIALS", "EQUIPMENT", "LABOR", "DELIVERY", "LIFTING", "OTHER"];
 
@@ -217,12 +228,12 @@ export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData 
   const draftReasons = [
     ...input.rooms.flatMap(({ works }) =>
       works.flatMap((work) => [
-        ...work.errors.map((e) => `error: ${e.message}`),
-        ...work.warnings.map((w) => `warning: ${w.message}`),
+        ...work.errors.map((e) => t("pdf.draftReasonError", { message: e.message })),
+        ...work.warnings.map((w) => t("pdf.draftReasonWarning", { message: warningText(w) })),
       ]),
     ),
   ];
-  if (documentUnevaluated > 0) draftReasons.push(`unevaluated lines: ${documentUnevaluated}`);
+  if (documentUnevaluated > 0) draftReasons.push(t("pdf.draftReasonUnevaluated", { count: documentUnevaluated }));
 
   return {
     currency: input.currency,

@@ -1,7 +1,9 @@
 /**
- * Typed en-US resources (I18N-01, stage 1 subset). Every user-visible string
- * of the core demo flows lives here as a typed key; the build-time
- * completeness check for the other locales arrives with their locales.
+ * Typed en-US resources (I18N-01): the canonical key set. Every user-visible
+ * string lives here as a typed key; the es/ru/pl dictionaries are typed as
+ * Dictionary (Record<MessageKey, string>) so the TypeScript build fails on
+ * any missing or extra key (I18N-T01). The runtime resolver lives in
+ * ./index.ts — this module is the base dictionary and the types only.
  */
 
 export const enUS = {
@@ -252,6 +254,14 @@ export const enUS = {
   "pdf.title": "Estimate PDF",
   "pdf.generating": "Generating…",
   "pdf.draft": "Draft — preliminary estimate, not a final quote",
+  "pdf.unitColumn": "Unit",
+  "pdf.editedSuffix": "(edited)",
+  "pdf.groupTotal": "{name} total",
+  "pdf.workTotal": "{name} — total",
+  "pdf.totalBeforeTax": "Total (before tax)",
+  "pdf.draftReasonError": "error: {message}",
+  "pdf.draftReasonWarning": "warning: {message}",
+  "pdf.draftReasonUnevaluated": "unevaluated lines: {count}",
   "pdf.previewError": "Preview is unavailable — use Download below.",
   "pdf.download": "Download PDF",
   "pdf.share": "Share PDF",
@@ -276,7 +286,9 @@ export const enUS = {
   "settings.regionAndLanguage": "Region and language",
   "settings.regionHint": "Applies to NEW projects. Opened and saved projects keep their region, currency and settings.",
   "settings.language": "Interface language",
-  "settings.languageHint": "Translations ship with the next release; the choice is stored now.",
+  "settings.languageHint": "The choice applies immediately, without a reload, and is stored on this device. It is independent of the project region.",
+  "settings.metric": "metric",
+  "settings.imperial": "imperial",
   "region.US": "United States — USD, imperial",
   "region.UA": "Ukraine — UAH, metric",
   "region.RU": "Russia — RUB, metric",
@@ -380,15 +392,6 @@ export const enUS = {
 
 export type MessageKey = keyof typeof enUS;
 export type Dictionary = Record<MessageKey, string>;
-
-export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  const template = enUS[key];
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = params[name];
-    return value === undefined ? `{${name}}` : String(value);
-  });
-}
 
 /** Group display labels by estimate group id (F-08; UI and PDF share it). */
 export const GROUP_LABEL_KEYS: Record<import("../core/calc").EstimateGroupId, MessageKey> = {
