@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { version as appVersion } from "../../../package.json";
 import { t, setUiLocale } from "../../i18n";
 import {
   loadAppSettings,
@@ -241,6 +242,7 @@ export function SettingsScreen() {
 
       <section>
         <h2>{t("settings.region")}</h2>
+        <p className="muted">{t("settings.version", { version: appVersion })}</p>
         <p>
           {appSettings.region} · {t("currency.label")}: {REGION_REGISTRY[appSettings.region].currency} · {REGION_REGISTRY[appSettings.region].defaultUnitSystem === "metric" ? t("settings.metric") : t("settings.imperial")}
         </p>

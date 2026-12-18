@@ -231,6 +231,7 @@ export const enUS = {
   "prices.demoNote": "Demo prices — placeholders, not building norms. Edit to match your suppliers.",
   "prices.saved": "Price saved",
   "settings.title": "Settings",
+  "settings.version": "App version: {version}",
   "settings.profile": "Contractor profile",
   "settings.name": "Name",
   "settings.phone": "Phone",

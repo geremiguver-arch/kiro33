@@ -4,13 +4,16 @@ Sources: TZ_SmetaMaster.docx (rev 1.2, 2026-12-18) — the governing document,
 supplementary TZ PDF v1.0, SmetaMaster_Dossier (REUSE_MATRIX.md,
 TECHNICAL_ANALYSIS.md), donor sources (QuickQuote, BuildVision, EstimatorSuite,
 OpenConstructionERP — selective use). Priority order per supplementary TZ §2:
-main TZ first, then the dossier. Status: stages 1–4 complete (core, UI, PDF,
-backup, offline PWA); v2 stage 1 adds regions US/UA/RU/PL, the tax engine and
-the per-project regional snapshot per TZ rev 1.2 (§6.2, §11 stages 2/4,
-F-14, REG-DATA, DEC-07); v2 stage 2 executes the QuickQuote transfer per
-§13.2 (DEC-07 — customer-owned code, rights confirmed): quote-document
-engine, currency-neutral form parsers, logo validation, en-US strings,
-RUB references. The earlier build followed the then-locked "US only,
+main TZ first, then the dossier. Status: release 2.3.4 — ALL stages complete
+(core, UI, PDF, backup, offline PWA; v2 stage 1 regions US/UA/RU/PL + tax
+engine + per-project regional snapshot per TZ rev 1.2 (§6.2, §11 stages 2/4,
+F-14, REG-DATA, DEC-07); v2 stage 2 QuickQuote transfer per §13.2 (DEC-07 —
+customer-owned code, rights confirmed); v2 stage 3 es/ru/pl locales + Noto
+Sans PDF embedding; v2 stage 4 backup add-copies, LICENSE/THIRD_PARTY_NOTICES
+in dist, full offline precache, ESLint, dependency updates; v2 stage 5 —
+release finalization: version 2.3.4 shown in Settings, 307/307 tests,
+acceptance table closed per APP_REVIEW.md).
+The earlier build followed the then-locked "US only,
 no tax" restriction; rev 1.2 supersedes it — acceptance (APP_REVIEW.md)
 returned the build on exactly this point, and the core was kept.
 
@@ -108,7 +111,7 @@ Assumptions, in force until a datasheet says otherwise:
 4. Without the required parameters the grout line is explicitly incomplete
    (N-04) — no «universal density» is substituted.
 
-## Tests (Vitest, 278 passing)
+## Tests (Vitest, 307 passing)
 
 Stage 2 (QuickQuote transfer, §13.2):
 
