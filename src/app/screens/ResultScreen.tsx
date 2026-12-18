@@ -1,5 +1,5 @@
 /**
- * Result screen (F-05, F-06, F-11) — ALL works of the room (v2.3.4): a room
+ * Result screen (F-05, F-06, F-11) — ALL works of the room (v2): a room
  * may hold several kinds of work, and every one of them is rendered in the
  * same result — its own calculation block with provenance badges
  * ("Calculated automatically / Edited manually / Added manually"), a

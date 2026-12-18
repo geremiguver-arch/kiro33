@@ -187,7 +187,7 @@ describe("Manual edit mark (F-11)", () => {
   });
 });
 
-describe("Estimate confirmation (v2.3.4, §9.2)", () => {
+describe("Estimate confirmation (v2, §9.2)", () => {
   it("a confirmed estimate is no longer a draft even with unaccepted warnings", () => {
     const room = usRoom();
     // thickness 0 on enabled plaster → THICKNESS_ZERO warning.

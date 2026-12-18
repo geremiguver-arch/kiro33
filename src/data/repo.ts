@@ -90,7 +90,7 @@ export async function createProject(name: string, address: string | null): Promi
 }
 
 /**
- * Explicit estimate confirmation (v2.3.4): the only way a project leaves
+ * Explicit estimate confirmation (v2): the only way a project leaves
  * PRELIMINARY. Runs in a transaction so the rev counter stays monotonic.
  */
 export async function setProjectStatus(projectUuid: string, status: ProjectStatus): Promise<void> {
