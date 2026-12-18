@@ -14,11 +14,13 @@ import { t } from "../../i18n/en-US";
 import { db, type ManualEditData, type OpeningGroupData, type RoomRecord } from "../../data/db";
 import { loadPriceMap, saveRoomWithWorks, uuid, worksOfRoom } from "../../data/repo";
 import {
-  areaFt2Display,
+  areaDisplay,
   computeRoomSummary,
   computeWorkEstimate,
   DEFAULT_PLASTER_PARAMS,
+  DEFAULT_PLASTER_PARAMS_METRIC,
   DEFAULT_TILE_PARAMS,
+  DEFAULT_TILE_PARAMS_METRIC,
   parseMoneyMinor,
   readAdjustments,
   readWorkParams,
@@ -40,6 +42,7 @@ interface WorkDraft {
 
 export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: string }) {
   const [room, setRoom] = useState<RoomRecord | null>(null);
+  const [projectUnitSystem, setProjectUnitSystem] = useState<"imperial" | "metric">("imperial");
   const [works, setWorks] = useState<WorkDraft[] | null>(null);
   const [prices, setPrices] = useState<PriceMap | null>(null);
   const [missing, setMissing] = useState(false);
@@ -47,11 +50,17 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
 
   useEffect(() => {
     void (async () => {
-      const [loadedPrices, loadedRoom] = await Promise.all([loadPriceMap(), db.rooms.get(roomId)]);
-      if (!loadedRoom || loadedRoom.projectUuid !== projectId) {
+      const [loadedPrices, loadedRoom, loadedProject] = await Promise.all([
+        loadPriceMap(),
+        db.rooms.get(roomId),
+        db.projects.get(projectId),
+      ]);
+      if (!loadedRoom || loadedRoom.projectUuid !== projectId || !loadedProject) {
         setMissing(true);
         return;
       }
+      const unitSystem = loadedProject.unitSystem;
+      setProjectUnitSystem(unitSystem);
       const workRecords = await worksOfRoom(projectId, roomId);
       setPrices(loadedPrices);
       setRoom(loadedRoom);
@@ -59,7 +68,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         workRecords.map((w) => ({
           workUuid: w.uuid,
           calculator: w.calculator,
-          params: readWorkParams(w.params),
+          params: readWorkParams(w.params, unitSystem),
           adjustments: readAdjustments(w.params),
           manualEdits: [...w.manualEdits],
         })),
@@ -86,7 +95,8 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   }
 
   // The one geometry computation for the live summary (GEO-03).
-  const geometry = computeRoomSummary(room);
+  const geometry = computeRoomSummary(room, projectUnitSystem);
+  const metric = projectUnitSystem === "metric";
 
   function patchRoom(patch: Partial<RoomRecord>): void {
     setRoom((prev) => (prev ? { ...prev, ...patch } : prev));
@@ -104,14 +114,29 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   }
 
   function addOpeningGroup(kind: "door" | "window"): void {
-    const group: OpeningGroupData = {
-      id: uuid(),
-      kind,
-      count: 1,
-      widthIn: kind === "door" ? "36" : "48",
-      heightIn: kind === "door" ? "80" : "36",
-      wallId: null,
-    };
+    // Demo opening sizes per region profile (GEO-02): US 36×80/48×36 in,
+    // metric regions 0.90×2.10 m / 2.00×1.50 m.
+    const group: OpeningGroupData = metric
+      ? {
+          id: uuid(),
+          kind,
+          count: 1,
+          widthIn: null,
+          heightIn: null,
+          widthM: kind === "door" ? "0.9" : "2.0",
+          heightM: kind === "door" ? "2.1" : "1.5",
+          wallId: null,
+        }
+      : {
+          id: uuid(),
+          kind,
+          count: 1,
+          widthIn: kind === "door" ? "36" : "48",
+          heightIn: kind === "door" ? "80" : "36",
+          widthM: null,
+          heightM: null,
+          wallId: null,
+        };
     setRoom((prev) => (prev ? { ...prev, openingGroups: [...prev.openingGroups, group] } : prev));
   }
 
@@ -125,7 +150,14 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
     const work: WorkDraft = {
       workUuid: uuid(),
       calculator: kind,
-      params: kind === "PL" ? { ...DEFAULT_PLASTER_PARAMS } : structuredClone(DEFAULT_TILE_PARAMS),
+      params:
+        kind === "PL"
+          ? metric
+            ? { ...DEFAULT_PLASTER_PARAMS_METRIC }
+            : { ...DEFAULT_PLASTER_PARAMS }
+          : metric
+            ? structuredClone(DEFAULT_TILE_PARAMS_METRIC)
+            : structuredClone(DEFAULT_TILE_PARAMS),
       adjustments: readAdjustments({}),
       manualEdits: [],
     };
@@ -169,9 +201,19 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         <TextField label={t("room.name")} value={room.name} onChange={(name) => patchRoom({ name })} />
         <h3>{t("room.dimensions")}</h3>
         <div className="field-grid">
-          <NumField label={t("room.lengthFt")} value={room.lengthFt} onChange={(lengthFt) => patchRoom({ lengthFt })} />
-          <NumField label={t("room.widthFt")} value={room.widthFt} onChange={(widthFt) => patchRoom({ widthFt })} />
-          <NumField label={t("room.heightFt")} value={room.heightFt} onChange={(heightFt) => patchRoom({ heightFt })} />
+          {metric ? (
+            <>
+              <NumField label={t("room.lengthM")} value={room.lengthM ?? ""} onChange={(lengthM) => patchRoom({ lengthM })} />
+              <NumField label={t("room.widthM")} value={room.widthM ?? ""} onChange={(widthM) => patchRoom({ widthM })} />
+              <NumField label={t("room.heightM")} value={room.heightM ?? ""} onChange={(heightM) => patchRoom({ heightM })} />
+            </>
+          ) : (
+            <>
+              <NumField label={t("room.lengthFt")} value={room.lengthFt} onChange={(lengthFt) => patchRoom({ lengthFt })} />
+              <NumField label={t("room.widthFt")} value={room.widthFt} onChange={(widthFt) => patchRoom({ widthFt })} />
+              <NumField label={t("room.heightFt")} value={room.heightFt} onChange={(heightFt) => patchRoom({ heightFt })} />
+            </>
+          )}
         </div>
 
         <h3>{t("room.panorama")}</h3>
@@ -207,8 +249,17 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
                     value={String(group.count)}
                     onChange={(v) => patchOpeningGroup(group.id, { count: Math.max(0, Math.trunc(Number(v) || 0)) })}
                   />
-                  <NumField label={t("room.widthIn")} value={group.widthIn ?? ""} onChange={(v) => patchOpeningGroup(group.id, { widthIn: v === "" ? null : v })} />
-                  <NumField label={t("room.heightIn")} value={group.heightIn ?? ""} onChange={(v) => patchOpeningGroup(group.id, { heightIn: v === "" ? null : v })} />
+                  {metric ? (
+                    <>
+                      <NumField label={t("room.widthM")} value={group.widthM ?? ""} onChange={(v) => patchOpeningGroup(group.id, { widthM: v === "" ? null : v })} />
+                      <NumField label={t("room.heightM")} value={group.heightM ?? ""} onChange={(v) => patchOpeningGroup(group.id, { heightM: v === "" ? null : v })} />
+                    </>
+                  ) : (
+                    <>
+                      <NumField label={t("room.widthIn")} value={group.widthIn ?? ""} onChange={(v) => patchOpeningGroup(group.id, { widthIn: v === "" ? null : v })} />
+                      <NumField label={t("room.heightIn")} value={group.heightIn ?? ""} onChange={(v) => patchOpeningGroup(group.id, { heightIn: v === "" ? null : v })} />
+                    </>
+                  )}
                   <label className="field">
                     <span className="field-label">{t("room.wall")}</span>
                     <select
@@ -240,15 +291,15 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         <dl className="summary">
           <dt>{t("room.netWall")}</dt>
           <dd>
-            {areaFt2Display(geometry.wallNetM2)} {t("unit.sqft")}
+            {areaDisplay(geometry.wallNetM2, projectUnitSystem)} {metric ? t("unit.m2") : t("unit.sqft")}
           </dd>
           <dt>{t("room.deductions")}</dt>
           <dd>
-            {areaFt2Display(geometry.openingsDeductedM2)} {t("unit.sqft")}
+            {areaDisplay(geometry.openingsDeductedM2, projectUnitSystem)} {metric ? t("unit.m2") : t("unit.sqft")}
           </dd>
           <dt>{t("room.floorArea")}</dt>
           <dd>
-            {areaFt2Display(geometry.floorM2)} {t("unit.sqft")}
+            {areaDisplay(geometry.floorM2, projectUnitSystem)} {metric ? t("unit.m2") : t("unit.sqft")}
           </dd>
         </dl>
         {geometry.preliminary && <p className="warning">{t("room.preliminary")}</p>}
@@ -265,7 +316,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
                 {wall.panoramic ? ` (${t("geo.panorama")})` : ""}
               </dt>
               <dd>
-                {t("room.rawWall")}: {areaFt2Display(wall.rawWallM2)} {t("unit.sqft")}
+                {t("room.rawWall")}: {areaDisplay(wall.rawWallM2, projectUnitSystem)} {metric ? t("unit.m2") : t("unit.sqft")}
               </dd>
             </div>
           ))}
@@ -335,6 +386,20 @@ function WorkEditor({
 }
 
 function PlasterEditor({ params, onParams }: { params: WorkParams & { kind: "PL" }; onParams: (p: WorkParams) => void }) {
+  return params.unitSystem === "metric" ? (
+    <MetricPlasterEditor params={params} onParams={onParams} />
+  ) : (
+    <ImperialPlasterEditor params={params} onParams={onParams} />
+  );
+}
+
+function ImperialPlasterEditor({
+  params,
+  onParams,
+}: {
+  params: WorkParams & { kind: "PL"; unitSystem: "imperial" };
+  onParams: (p: WorkParams) => void;
+}) {
   return (
     <div>
       <h3>{t("work.main")}</h3>
@@ -428,7 +493,126 @@ function PlasterEditor({ params, onParams }: { params: WorkParams & { kind: "PL"
   );
 }
 
+function MetricPlasterEditor({
+  params,
+  onParams,
+}: {
+  params: WorkParams & { kind: "PL"; unitSystem: "metric" };
+  onParams: (p: WorkParams) => void;
+}) {
+  return (
+    <div>
+      <h3>{t("work.main")}</h3>
+      <div className="field-grid">
+        <NumField label={t("work.thicknessMm")} value={params.thicknessMm} onChange={(v) => onParams({ ...params, thicknessMm: v })} />
+        <NumField label={t("work.layers")} value={String(params.layers)} onChange={(v) => onParams({ ...params, layers: Math.max(1, Math.trunc(Number(v) || 1)) })} />
+        <NumField label={t("work.rateKgM2Mm")} value={params.rateKgPerM2PerMm} onChange={(v) => onParams({ ...params, rateKgPerM2PerMm: v })} />
+        <NumField label={t("work.bagKg")} value={params.bagKg} onChange={(v) => onParams({ ...params, bagKg: v })} />
+        <NumField label={t("work.reservePct")} value={params.reservePct} onChange={(v) => onParams({ ...params, reservePct: v })} maxDecimals={2} />
+        <NumField
+          label={t("work.laborRateM2")}
+          value={params.laborRatePerM2Minor === null ? "" : minorToDollar(params.laborRatePerM2Minor)}
+          onChange={(v) => onParams({ ...params, laborRatePerM2Minor: dollarToMinor(v) })}
+          maxDecimals={2}
+        />
+        <NumField label={t("work.laborCoef")} value={params.laborCoef} onChange={(v) => onParams({ ...params, laborCoef: v })} />
+      </div>
+
+      <h3>{t("work.primer")}</h3>
+      <Toggle label={t("work.primer")} checked={params.primer.enabled} onChange={(enabled) => onParams({ ...params, primer: { ...params.primer, enabled } })} />
+      {params.primer.enabled && (
+        <div className="field-grid">
+          <NumField label={t("work.primerRateL")} value={params.primer.rateLPerM2} onChange={(v) => onParams({ ...params, primer: { ...params.primer, rateLPerM2: v } })} />
+          <NumField label={t("work.primerLayers")} value={String(params.primer.layers)} onChange={(v) => onParams({ ...params, primer: { ...params.primer, layers: Math.max(1, Math.trunc(Number(v) || 1)) } })} />
+          <NumField label={t("work.primerPackL")} value={params.primer.packL} onChange={(v) => onParams({ ...params, primer: { ...params.primer, packL: v } })} />
+        </div>
+      )}
+
+      <h3>{t("work.beacons")}</h3>
+      <Toggle label={t("work.beacons")} checked={params.beacons.enabled} onChange={(enabled) => onParams({ ...params, beacons: { ...params.beacons, enabled } })} />
+      {params.beacons.enabled && (
+        <div className="field-grid">
+          <NumField label={t("work.beaconStepM")} value={params.beacons.stepM} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, stepM: v } })} />
+          <NumField label={t("work.beaconLengthM")} value={params.beacons.lengthM} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, lengthM: v } })} />
+          <NumField label={t("work.reservePct")} value={params.beacons.reservePct} onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, reservePct: v } })} maxDecimals={2} />
+          <NumField
+            label={t("work.beaconManual")}
+            value={params.beacons.manualCount === null ? "" : String(params.beacons.manualCount)}
+            onChange={(v) => onParams({ ...params, beacons: { ...params.beacons, manualCount: v === "" ? null : Math.max(0, Math.trunc(Number(v) || 0)) } })}
+          />
+        </div>
+      )}
+
+      <h3>{t("work.mesh")}</h3>
+      <Toggle label={t("work.mesh")} checked={params.mesh.enabled} onChange={(enabled) => onParams({ ...params, mesh: { ...params.mesh, enabled } })} />
+      {params.mesh.enabled && (
+        <div className="field-grid">
+          <NumField label={t("work.reservePct")} value={params.mesh.reservePct} onChange={(v) => onParams({ ...params, mesh: { ...params.mesh, reservePct: v } })} maxDecimals={2} />
+          <NumField label={t("work.meshRollM2")} value={params.mesh.rollAreaM2} onChange={(v) => onParams({ ...params, mesh: { ...params.mesh, rollAreaM2: v } })} />
+        </div>
+      )}
+
+      <h3>{t("work.delivery")}</h3>
+      <Toggle label={t("work.delivery")} checked={params.delivery.enabled} onChange={(enabled) => onParams({ ...params, delivery: { ...params.delivery, enabled } })} />
+      {params.delivery.enabled && (
+        <div className="field-grid">
+          <MoneyField
+            label={t("work.deliveryAmount")}
+            value={params.delivery.amountMinor === null ? "" : minorToDollar(params.delivery.amountMinor)}
+            onChange={(v) => onParams({ ...params, delivery: { ...params.delivery, amountMinor: dollarToMinor(v) } })}
+          />
+        </div>
+      )}
+
+      <h3>{t("work.lifting")}</h3>
+      <Toggle label={t("work.lifting")} checked={params.lifting.enabled} onChange={(enabled) => onParams({ ...params, lifting: { ...params.lifting, enabled } })} />
+      {params.lifting.enabled && (
+        <div className="field-grid">
+          <label className="field">
+            <span className="field-label">{t("work.lifting")}</span>
+            <select
+              value={params.lifting.mode}
+              onChange={(e) => onParams({ ...params, lifting: { ...params.lifting, mode: e.target.value === "PER_BAG" ? "PER_BAG" : "FIXED" } })}
+            >
+              <option value="FIXED">{t("work.liftingFixed")}</option>
+              <option value="PER_BAG">{t("work.liftingPerBag")}</option>
+            </select>
+          </label>
+          {params.lifting.mode === "FIXED" ? (
+            <MoneyField
+              label={t("work.deliveryAmount")}
+              value={params.lifting.amountMinor === null ? "" : minorToDollar(params.lifting.amountMinor)}
+              onChange={(v) => onParams({ ...params, lifting: { ...params.lifting, amountMinor: dollarToMinor(v) } })}
+            />
+          ) : (
+            <MoneyField
+              label={t("work.liftingPerBagPrice")}
+              value={params.lifting.pricePerBagMinor === null ? "" : minorToDollar(params.lifting.pricePerBagMinor)}
+              onChange={(v) => onParams({ ...params, lifting: { ...params.lifting, pricePerBagMinor: dollarToMinor(v) } })}
+            />
+          )}
+        </div>
+      )}
+      <p className="muted">{t("work.pricesNote")}</p>
+    </div>
+  );
+}
+
 function TileEditor({ params, onParams }: { params: WorkParams & { kind: "TI" }; onParams: (p: WorkParams) => void }) {
+  return params.unitSystem === "metric" ? (
+    <MetricTileEditor params={params} onParams={onParams} />
+  ) : (
+    <ImperialTileEditor params={params} onParams={onParams} />
+  );
+}
+
+function ImperialTileEditor({
+  params,
+  onParams,
+}: {
+  params: WorkParams & { kind: "TI"; unitSystem: "imperial" };
+  onParams: (p: WorkParams) => void;
+}) {
   const surfaceEditor = (key: "floor" | "walls", title: string) => {
     const s = params[key];
     const patch = (patch2: Partial<typeof s>) => onParams({ ...params, [key]: { ...s, ...patch2 } });
@@ -486,6 +670,93 @@ function TileEditor({ params, onParams }: { params: WorkParams & { kind: "TI" };
             <NumField label={t("work.groutRateKgM2")} value={params.grout.rateKgPerM2} onChange={(v) => onParams({ ...params, grout: { ...params.grout, rateKgPerM2: v } })} />
           )}
           <NumField label={t("work.groutPackLb")} value={params.grout.packLb} onChange={(v) => onParams({ ...params, grout: { ...params.grout, packLb: v } })} />
+          <NumField label={t("work.reservePct")} value={params.grout.reservePct} onChange={(v) => onParams({ ...params, grout: { ...params.grout, reservePct: v } })} maxDecimals={2} />
+        </div>
+      )}
+
+      <h3>{t("work.extras")}</h3>
+      <div className="field-grid">
+        <NumField label={`${t("work.holes")} — ${t("room.count")}`} value={String(params.extras.holesCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, holesCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <NumField label={t("work.priceEach")} value={params.extras.holesPriceMinor === null ? "" : minorToDollar(params.extras.holesPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, holesPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
+        <NumField label={`${t("work.corners")} — ${t("room.count")}`} value={String(params.extras.cornersCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cornersCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <NumField label={t("work.priceEach")} value={params.extras.cornersPriceMinor === null ? "" : minorToDollar(params.extras.cornersPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cornersPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
+        <NumField label={`${t("work.cuts")} — ${t("room.count")}`} value={String(params.extras.cutsCount)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cutsCount: Math.max(0, Math.trunc(Number(v) || 0)) } })} />
+        <NumField label={t("work.priceEach")} value={params.extras.cutsPriceMinor === null ? "" : minorToDollar(params.extras.cutsPriceMinor)} onChange={(v) => onParams({ ...params, extras: { ...params.extras, cutsPriceMinor: dollarToMinor(v) } })} maxDecimals={2} />
+      </div>
+      <p className="muted">{t("work.pricesNote")}</p>
+    </div>
+  );
+}
+
+function MetricTileEditor({
+  params,
+  onParams,
+}: {
+  params: WorkParams & { kind: "TI"; unitSystem: "metric" };
+  onParams: (p: WorkParams) => void;
+}) {
+  const surfaceEditor = (key: "floor" | "walls", title: string) => {
+    const s = params[key];
+    const patch = (patch2: Partial<typeof s>) => onParams({ ...params, [key]: { ...s, ...patch2 } });
+    return (
+      <div>
+        <h3>{title}</h3>
+        <Toggle label={title} checked={s.enabled} onChange={(enabled) => patch({ enabled })} />
+        {s.enabled && (
+          <div className="field-grid">
+            <NumField label={t("work.boxAreaM2")} value={s.boxAreaM2} onChange={(v) => patch({ boxAreaM2: v })} />
+            <NumField label={t("work.sideMm")} value={s.sideMm} onChange={(v) => patch({ sideMm: v })} />
+            <NumField label={t("work.wastePct")} value={s.wastePct} onChange={(v) => patch({ wastePct: v })} maxDecimals={2} />
+            <NumField
+              label={t("work.laborRateM2")}
+              value={s.laborRatePerM2Minor === null ? "" : minorToDollar(s.laborRatePerM2Minor)}
+              onChange={(v) => patch({ laborRatePerM2Minor: dollarToMinor(v) })}
+              maxDecimals={2}
+            />
+          </div>
+        )}
+        {s.enabled && (
+          <div>
+            <Toggle label={t("work.glue")} checked={s.glueEnabled} onChange={(glueEnabled) => patch({ glueEnabled })} />
+            {s.glueEnabled && (
+              <div className="field-grid">
+                <NumField label={t("work.glueRateKg")} value={s.glueRateKgPerM2} onChange={(v) => patch({ glueRateKgPerM2: v })} />
+                <NumField label={t("work.glueLayers")} value={String(s.glueLayers)} onChange={(v) => patch({ glueLayers: Math.max(1, Math.trunc(Number(v) || 1)) })} />
+                <NumField label={t("work.glueBagKg")} value={s.glueBagKg} onChange={(v) => patch({ glueBagKg: v })} />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      {surfaceEditor("floor", t("work.floor"))}
+      {surfaceEditor("walls", t("work.walls"))}
+
+      <h3>{t("work.grout")}</h3>
+      <Toggle label={t("work.grout")} checked={params.grout.enabled} onChange={(enabled) => onParams({ ...params, grout: { ...params.grout, enabled } })} />
+      {params.grout.enabled && (
+        <div className="field-grid">
+          <label className="field">
+            <span className="field-label">{t("work.grout")}</span>
+            <select value={params.grout.mode} onChange={(e) => onParams({ ...params, grout: { ...params.grout, mode: e.target.value === "RATE" ? "RATE" : "GEO" } })}>
+              <option value="GEO">{t("work.groutGeo")}</option>
+              <option value="RATE">{t("work.groutRate")}</option>
+            </select>
+          </label>
+          {params.grout.mode === "GEO" ? (
+            <>
+              <NumField label={t("work.jointWidthMm")} value={params.grout.jointWidthMm} onChange={(v) => onParams({ ...params, grout: { ...params.grout, jointWidthMm: v } })} />
+              <NumField label={t("work.jointDepthMm")} value={params.grout.jointDepthMm} onChange={(v) => onParams({ ...params, grout: { ...params.grout, jointDepthMm: v } })} />
+              <NumField label={t("work.yieldKgPerL")} value={params.grout.yieldKgPerL} onChange={(v) => onParams({ ...params, grout: { ...params.grout, yieldKgPerL: v } })} />
+            </>
+          ) : (
+            <NumField label={t("work.groutRateKgM2")} value={params.grout.rateKgPerM2} onChange={(v) => onParams({ ...params, grout: { ...params.grout, rateKgPerM2: v } })} />
+          )}
+          <NumField label={t("work.groutPackKg")} value={params.grout.packKg} onChange={(v) => onParams({ ...params, grout: { ...params.grout, packKg: v } })} />
           <NumField label={t("work.reservePct")} value={params.grout.reservePct} onChange={(v) => onParams({ ...params, grout: { ...params.grout, reservePct: v } })} maxDecimals={2} />
         </div>
       )}

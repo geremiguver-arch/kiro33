@@ -16,6 +16,7 @@ import {
   formatMinor,
   minorFromExactQty,
   parseMoneyMinor,
+  projectTaxSpec,
   qtyDisplay,
   readAdjustments,
   readWorkParams,
@@ -25,7 +26,7 @@ import {
 } from "../model/workflow";
 import { serializeSnapshot } from "../model/snapshot";
 import type { EstimateGroupId } from "../../core/calc";
-import { PDF_LABELER, documentDateFor, estimatePdfFilename, workPdfInput } from "../../pdf/estimatePdfInput";
+import { documentDateFor, estimatePdfFilename, projectLabeler, workPdfInput } from "../../pdf/estimatePdfInput";
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { Amount, BackBar, BottomNav, Button, ErrorList, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
@@ -103,9 +104,12 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       documentDate: documentDateFor(project),
       contractor: profile,
       project: { name: project.name, address: project.address, clientName: project.clientName },
-      rooms: [{ roomName: room.name, works: [workPdfInput(room, work, prices!)] }],
-      labeler: PDF_LABELER,
+      rooms: [{ roomName: room.name, works: [workPdfInput(room, work, prices!, projectTaxSpec(project))] }],
+      labeler: projectLabeler(project),
       editedSuffix: "(edited)",
+      currency: project.currency,
+      formatLocale: project.formatLocale,
+      taxLabel: t(`tax.${project.taxType}`),
     });
     // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).
     const { renderEstimatePdf } = await import("../../pdf/render");
@@ -428,7 +432,19 @@ function AdjustmentsEditor({
   onChange,
 }: {
   adjustments: AdjustmentsParams;
-  summary: { subtotalMinor: bigint; upliftTotalMinor: bigint; discountTotalMinor: bigint; docNetMinor: bigint | null; knownPartMinor: bigint; unevaluatedLines: number };
+  summary: {
+    subtotalMinor: bigint;
+    upliftTotalMinor: bigint;
+    discountTotalMinor: bigint;
+    docNetMinor: bigint | null;
+    knownPartMinor: bigint;
+    unevaluatedLines: number;
+    taxType: "SALES_TAX" | "VAT";
+    taxMode: "NONE" | "EXCLUSIVE" | "INCLUSIVE";
+    taxTotalMinor: bigint | null;
+    taxIncluded: boolean;
+    totalMinor: bigint | null;
+  };
   onChange: (next: AdjustmentsParams) => void;
 }) {
   return (
@@ -478,9 +494,18 @@ function AdjustmentsEditor({
         <dd>{formatMinor(summary.upliftTotalMinor)}</dd>
         <dt>{t("result.discount")}</dt>
         <dd>{formatMinor(summary.discountTotalMinor)}</dd>
-        <dt>{summary.docNetMinor === null ? t("result.knownPart") : t("result.docNet")}</dt>
-        <dd className="total">{formatMinor(summary.docNetMinor ?? summary.knownPartMinor)}</dd>
+        {summary.taxMode !== "NONE" && (
+          <>
+            <dt>{t(`tax.${summary.taxType}`)}{summary.taxIncluded ? ` (${t("tax.includedNote")})` : ""}</dt>
+            <dd>{summary.taxTotalMinor === null ? "—" : formatMinor(summary.taxTotalMinor)}</dd>
+          </>
+        )}
+        <dt>{summary.totalMinor === null ? t("result.knownPart") : t("result.docNet")}</dt>
+        <dd className="total">{formatMinor(summary.totalMinor ?? summary.knownPartMinor)}</dd>
       </dl>
+      {summary.taxMode !== "NONE" && summary.taxTotalMinor === null && (
+        <p className="warning">{t("tax.incomplete")}</p>
+      )}
       {summary.docNetMinor === null && summary.unevaluatedLines > 0 && (
         <p className="warning">{t("result.unevaluated", { count: summary.unevaluatedLines })}</p>
       )}

@@ -1,7 +1,7 @@
 /**
- * Money: integer minor units (cents) on bigint, half-up rounding, markup /
- * discount, largest-remainder allocation. TZ §6. Stage 1 has NO tax engine
- * (US-only MVP, NONE mode is the only tax state a document can carry).
+ * Money: integer minor units on bigint, half-up rounding, markup / discount,
+ * largest-remainder allocation (TZ §6). The document tax (§6.2) lives in
+ * core/tax.ts and reuses the same allocation rules.
  *
  * No binary float ever touches a monetary value: every amount is an exact
  * rational until it is rounded once, half-up, onto an integer minor unit.

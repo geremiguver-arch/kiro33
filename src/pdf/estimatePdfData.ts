@@ -17,6 +17,8 @@ import {
 } from "../core/calc";
 import type { EffectiveLine } from "../app/model/workflow";
 import type { MinorUnit } from "../core/money";
+import type { TaxMode } from "../core/tax";
+import type { CurrencyCode, FormatLocale } from "../data/regions";
 
 export interface PdfWorkInput {
   /** Display title, e.g. "Plastering — Room 1". */
@@ -76,6 +78,11 @@ export interface PdfRoomBlock {
 }
 
 export interface PdfEstimateData {
+  /** Regional snapshot carried into the document (F-14). */
+  readonly currency: CurrencyCode;
+  readonly formatLocale: FormatLocale;
+  /** Localized tax name, e.g. "Sales tax" / "VAT" (§6.2). */
+  readonly taxLabel: string;
   readonly documentDate: string;
   readonly contractor: PdfContractor;
   readonly project: PdfProjectInfo;
@@ -85,7 +92,14 @@ export interface PdfEstimateData {
   readonly subtotalMinor: MinorUnit;
   readonly markupMinor: MinorUnit;
   readonly discountMinor: MinorUnit;
+  /** Document tax (§6.2); null when the mode is active without a rate. */
+  readonly taxMinor: MinorUnit | null;
+  readonly taxMode: TaxMode;
+  /** True for INCLUSIVE: the tax sits inside the docNet total. */
+  readonly taxIncluded: boolean;
   /** docNet of the whole document; null while lines lack prices (N-04). */
+  readonly docNetMinor: MinorUnit | null;
+  /** Final total (docNet + tax for EXCLUSIVE); null while incomplete. */
   readonly totalMinor: MinorUnit | null;
   readonly knownPartMinor: MinorUnit;
   readonly unevaluatedLines: number;
@@ -101,6 +115,8 @@ export interface PdfLabeler {
   readonly qty: (line: EffectiveLine) => string;
   readonly price: (line: EffectiveLine) => string;
   readonly amount: (line: EffectiveLine) => string;
+  /** Money in the project's currency/locale snapshot (F-14). */
+  readonly money: (value: MinorUnit | null) => string;
 }
 
 export interface BuildPdfDataInput {
@@ -112,6 +128,11 @@ export interface BuildPdfDataInput {
   readonly labeler: PdfLabeler;
   /** Suffix marking manually edited lines (F-11), e.g. "(edited)". */
   readonly editedSuffix: string;
+  /** Regional snapshot of the project: the document money format (F-14). */
+  readonly currency: CurrencyCode;
+  readonly formatLocale: FormatLocale;
+  /** Localized tax name (§6.2: PDF/UI show the localized tax name). */
+  readonly taxLabel: string;
 }
 
 function groupLines(lines: readonly EffectiveLine[], order: readonly EstimateGroupId[]): Map<EstimateGroupId, EffectiveLine[]> {
@@ -131,7 +152,11 @@ export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData 
   let discount = 0n;
   let knownPart = 0n;
   let unevaluated = 0n;
-  let totalMinor: MinorUnit = 0n;
+  let docNetMinor: MinorUnit | null = 0n;
+  let totalMinor: MinorUnit | null = 0n;
+  let taxMinor: MinorUnit | null = 0n;
+  let taxMode: TaxMode = "NONE";
+  let taxIncluded = false;
 
   const rooms = input.rooms.map(({ roomName, works }) => ({
     roomName,
@@ -164,12 +189,18 @@ export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData 
       discount += work.summary.discountTotalMinor;
       knownPart += work.summary.knownPartMinor;
       unevaluated += BigInt(work.summary.unevaluatedLines);
-      totalMinor += work.summary.docNetMinor ?? work.summary.knownPartMinor;
+      // Tax fields come from the project snapshot (§6.2); old snapshots
+      // without them are normalized in parseSnapshot to taxMode NONE.
+      taxMode = work.summary.taxMode;
+      taxIncluded = work.summary.taxIncluded;
+      taxMinor = taxMinor === null || work.summary.taxTotalMinor === null ? null : taxMinor + work.summary.taxTotalMinor;
+      docNetMinor = docNetMinor === null || work.summary.docNetMinor === null ? null : docNetMinor + work.summary.docNetMinor;
+      totalMinor = totalMinor === null || work.summary.totalMinor === null ? null : totalMinor + work.summary.totalMinor;
 
       return {
         title: work.title,
         groups,
-        totalMinor: work.summary.docNetMinor ?? work.summary.knownPartMinor,
+        totalMinor: work.summary.totalMinor ?? work.summary.docNetMinor ?? work.summary.knownPartMinor,
         warnings: work.warnings.map((w) => w.message),
         errors: work.errors.map((e) => e.message),
       };
@@ -188,6 +219,9 @@ export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData 
   if (documentUnevaluated > 0) draftReasons.push(`unevaluated lines: ${documentUnevaluated}`);
 
   return {
+    currency: input.currency,
+    formatLocale: input.formatLocale,
+    taxLabel: input.taxLabel,
     documentDate: input.documentDate,
     contractor: input.contractor,
     project: input.project,
@@ -198,6 +232,10 @@ export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData 
     subtotalMinor: subtotal,
     markupMinor: markup,
     discountMinor: discount,
+    taxMinor: documentUnevaluated > 0 ? null : taxMinor,
+    taxMode,
+    taxIncluded,
+    docNetMinor: documentUnevaluated > 0 ? null : docNetMinor,
     totalMinor: documentUnevaluated > 0 ? null : totalMinor,
     knownPartMinor: knownPart,
     unevaluatedLines: documentUnevaluated,

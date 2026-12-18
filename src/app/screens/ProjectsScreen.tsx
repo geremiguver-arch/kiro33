@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 import { t } from "../../i18n/en-US";
 import { db, type ProjectRecord } from "../../data/db";
 import { createProject, deleteProjectCascade, duplicateProject, loadPriceMap, renameProject } from "../../data/repo";
-import { estimateFromRecords, formatMinor } from "../model/workflow";
+import { estimateFromRecords } from "../model/workflow";
+import { formatProjectMoney } from "../model/format";
 import { Button, BottomNav } from "../components";
 
 interface ProjectRow {
@@ -92,8 +93,11 @@ export function ProjectsScreen() {
             {project.address && <span className="muted">{project.address}</span>}
             <span className="muted">{t("projects.rooms", { count: roomCount })}</span>
             <span className="total">
-              {t("projects.total")}: {formatMinor(totalMinor)}
+              {t("projects.total")}: {formatProjectMoney(totalMinor, project.currency, project.formatLocale)}
               {unevaluated ? " *" : ""}
+            </span>
+            <span className="muted">
+              {t("currency.label")}: {project.currency} · {project.region}
             </span>
           </a>
           {renaming === project.uuid ? (

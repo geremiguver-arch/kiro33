@@ -6,7 +6,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/en-US";
-import { loadProfile, saveProfile, type ContractorProfileData } from "../../data/repo";
+import {
+  loadAppSettings,
+  loadProfile,
+  saveAppSettings,
+  saveProfile,
+  type AppSettingsData,
+  type ContractorProfileData,
+} from "../../data/repo";
+import { REGION_IDS, REGION_REGISTRY, UI_LANGUAGES } from "../../data/regions";
 import { BackupError, backupBytes, exportBackup, importBackup, parseBackupJson } from "../../data/backup";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onUpdateAvailable, type OfflineReadiness } from "../pwa";
@@ -20,7 +28,9 @@ const READINESS_KEYS: Record<OfflineReadiness, "settings.offlineReady" | "settin
 
 export function SettingsScreen() {
   const [profile, setProfile] = useState<ContractorProfileData | null>(null);
+  const [appSettings, setAppSettings] = useState<AppSettingsData | null>(null);
   const [status, setStatus] = useState<SaveStatus>("idle");
+  const [settingsStatus, setSettingsStatus] = useState<SaveStatus>("idle");
   const [online, setOnline] = useState(navigator.onLine);
   const [readiness, setReadiness] = useState<OfflineReadiness | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
@@ -30,6 +40,7 @@ export function SettingsScreen() {
 
   useEffect(() => {
     void loadProfile().then(setProfile);
+    void loadAppSettings().then(setAppSettings);
     void offlineReadiness().then(setReadiness);
     const offUpdate = onUpdateAvailable(() => setUpdateReady(true));
     const on = () => setOnline(true);
@@ -43,7 +54,7 @@ export function SettingsScreen() {
     };
   }, []);
 
-  if (profile === null) {
+  if (profile === null || appSettings === null) {
     return (
       <main className="app" aria-busy="true">
         <div className="skeleton" />
@@ -59,6 +70,17 @@ export function SettingsScreen() {
       setStatus("saved");
     } catch {
       setStatus("error");
+    }
+  }
+
+  async function saveApp(): Promise<void> {
+    if (appSettings === null) return;
+    setSettingsStatus("saving");
+    try {
+      await saveAppSettings(appSettings);
+      setSettingsStatus("saved");
+    } catch {
+      setSettingsStatus("error");
     }
   }
 
@@ -103,8 +125,45 @@ export function SettingsScreen() {
       </section>
 
       <section>
+        <h2>
+          {t("settings.regionAndLanguage")} <SaveStatusBadge status={settingsStatus} />
+        </h2>
+        <p className="muted">{t("settings.regionHint")}</p>
+        <label className="field">
+          <span className="field-label">{t("settings.region")}</span>
+          <select
+            value={appSettings.region}
+            onChange={(e) => setAppSettings({ ...appSettings, region: e.target.value as AppSettingsData["region"] })}
+          >
+            {REGION_IDS.map((id) => (
+              <option key={id} value={id}>
+                {t(`region.${id}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">{t("settings.language")}</span>
+          <select
+            value={appSettings.uiLanguage}
+            onChange={(e) => setAppSettings({ ...appSettings, uiLanguage: e.target.value as AppSettingsData["uiLanguage"] })}
+          >
+            {UI_LANGUAGES.map((lang) => (
+              <option key={lang.locale} value={lang.locale}>
+                {lang.selfName}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted">{t("settings.languageHint")}</p>
+        <Button onClick={() => void saveApp()}>{t("common.save")}</Button>
+      </section>
+
+      <section>
         <h2>{t("settings.region")}</h2>
-        <p>{t("settings.regionValue")}</p>
+        <p>
+          {appSettings.region} · {t("currency.label")}: {REGION_REGISTRY[appSettings.region].currency} · {REGION_REGISTRY[appSettings.region].defaultUnitSystem === "metric" ? "metric" : "imperial"}
+        </p>
         <p className="muted">{online ? t("settings.online") : t("settings.offline")}</p>
         <p className="warning">{t("settings.offlineNote")}</p>
       </section>

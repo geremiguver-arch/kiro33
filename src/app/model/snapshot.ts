@@ -24,6 +24,21 @@ function isTaggedBigint(value: object): boolean {
   return "__bigint" in value && typeof (value as { __bigint: unknown }).__bigint === "string";
 }
 
+/**
+ * Summaries stored before the tax engine (§6.2) lack the tax fields; they
+ * normalize to taxMode NONE — the pre-tax behavior — so every consumer sees
+ * a complete EstimateSummary.
+ */
+function normalizeSummary(summary: Record<string, unknown>): Record<string, unknown> {
+  if (summary["taxMode"] === undefined) {
+    summary["taxMode"] = "NONE";
+    summary["taxTotalMinor"] = 0n;
+    summary["taxIncluded"] = false;
+    summary["totalMinor"] = summary["docNetMinor"] ?? null;
+  }
+  return summary;
+}
+
 function fromJsonSafe(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(fromJsonSafe);
   if (value !== null && typeof value === "object") {
@@ -60,6 +75,7 @@ export function parseSnapshot(json: string): WorkSnapshot | null {
     ) {
       return null;
     }
+    normalizeSummary(revived.summary as unknown as Record<string, unknown>);
     return revived as WorkSnapshot;
   } catch {
     return null;

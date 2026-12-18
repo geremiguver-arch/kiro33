@@ -10,10 +10,19 @@
  * room and work records gain their typed payload fields used by the UI
  * (stage 3). Schema v1 stored the same tables with payload fields declared
  * `unknown` — no UI wrote them, so no migration of values is needed.
+ *
+ * Version 3 (v2 stage 1, TZ F-14/REG-DATA): the project snapshot carries the
+ * full regional contract — region, currency, unit system, format locale,
+ * tax type/mode/rate and the registry version it was copied from. Existing
+ * US-only records are backfilled with the US profile defaults in the v3
+ * upgrade; taxMode NONE is the pre-v3 behavior. Room and opening records
+ * gain optional metric dimension fields (project unit system "metric");
+ * the imperial fields stay untouched, so no room data migrates.
  */
 
 import Dexie, { type Table } from "dexie";
 import type { EstimateGroupId } from "../core/calc";
+import type { CurrencyCode, FormatLocale, RegionId, TaxMode, TaxType, UnitSystem } from "./regions";
 
 /** Canonical length value: decimal string in the record's display unit. */
 export type DimString = string;
@@ -26,11 +35,18 @@ export interface ProjectRecord {
   clientName: string | null;
   createdAt: string; // UTC ISO 8601
   updatedAt: string;
-  region: "US";
-  currency: "USD";
-  unitSystem: "imperial";
-  formatLocale: "en-US";
+  /** Regional snapshot copied from the registry at creation (REG-DATA). */
+  region: RegionId;
+  currency: CurrencyCode;
+  unitSystem: UnitSystem;
+  formatLocale: FormatLocale;
   locale: string; // document locale, en-US default
+  /** Tax profile snapshot (§6.2): never re-derived from language or address. */
+  taxType: TaxType;
+  taxMode: TaxMode;
+  /** Document rate, field value 0..100 as decimal string; null = not set. */
+  taxRatePct: string | null;
+  regionProfileVersion: string;
 }
 
 export interface OpeningGroupData {
@@ -40,6 +56,9 @@ export interface OpeningGroupData {
   /** Width/height in inches (US quick entry), canonical decimal strings. */
   widthIn: DimString | null;
   heightIn: DimString | null;
+  /** Width/height in metres (metric quick entry); absent on imperial groups. */
+  widthM?: DimString | null;
+  heightM?: DimString | null;
   wallId: "L1" | "L2" | "W1" | "W2" | null;
 }
 
@@ -49,10 +68,14 @@ export interface RoomRecord {
   rev: number;
   name: string;
   order: number;
-  /** Room dimensions in feet, canonical decimal strings. */
+  /** Room dimensions in feet, canonical decimal strings (unit system imperial). */
   lengthFt: DimString;
   widthFt: DimString;
   heightFt: DimString;
+  /** Room dimensions in metres (unit system metric); absent on imperial rooms. */
+  lengthM?: DimString | null;
+  widthM?: DimString | null;
+  heightM?: DimString | null;
   panoramicWalls: string[]; // WallId[]
   openingGroups: OpeningGroupData[];
   comment: string | null;
@@ -135,6 +158,25 @@ export class SmetaMasterDb extends Dexie {
       priceList: "id",
       settings: "key",
     });
+    // v3 (v2 stage 1): backfill the regional/tax snapshot on existing projects.
+    // No store shape change — only non-indexed fields, so an upgrade suffices.
+    this.version(3)
+      .stores({
+        projects: "uuid, updatedAt, name",
+        rooms: "uuid, projectUuid, order",
+        works: "uuid, projectUuid, order, roomUuids",
+        priceList: "id",
+        settings: "key",
+      })
+      .upgrade(async (tx) => {
+        const projects = tx.table("projects");
+        await projects.toCollection().modify((project: Record<string, unknown>) => {
+          if (project["taxType"] === undefined) project["taxType"] = "SALES_TAX";
+          if (project["taxMode"] === undefined) project["taxMode"] = "NONE";
+          if (project["taxRatePct"] === undefined) project["taxRatePct"] = null;
+          if (project["regionProfileVersion"] === undefined) project["regionProfileVersion"] = "1.0.0";
+        });
+      });
   }
 }
 

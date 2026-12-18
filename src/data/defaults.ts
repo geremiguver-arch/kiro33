@@ -13,7 +13,6 @@ export const REGION_US = {
   minorUnits: 2,
   unitSystem: "imperial",
   formatLocale: "en-US",
-  /** No tax engine in stage 1: sales tax is out of scope of the core. */
   taxType: "SALES_TAX",
 } as const;
 
