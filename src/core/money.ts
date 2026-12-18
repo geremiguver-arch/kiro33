@@ -10,8 +10,9 @@
  * - roundHalfUpRational and the largest-remainder allocator are ported from
  *   QuickQuote src/lib/quote-calc.ts (roundHalfUp, allocateProportionally)
  *   and reworked for exact rational input and stable lineId tie-breaking
- *   per TZ §6. QuickQuote's license is not stated in the donor dossier;
- *   the port is recorded as an adaptation, not a verbatim copy.
+ *   per TZ §6. QuickQuote is customer-owned code (DEC-07): all rights
+ *   confirmed by the customer on 18.12.2026 — the transfer is allowed per
+ *   §13.2 without license restrictions.
  * - Markup/margin follow BuildVision src/markup.ts (MIT, © 2024 BuildVision),
  *   adapted from float to exact minor units per TZ §6.
  */
