@@ -18,6 +18,12 @@
  * upgrade; taxMode NONE is the pre-v3 behavior. Room and opening records
  * gain optional metric dimension fields (project unit system "metric");
  * the imperial fields stay untouched, so no room data migrates.
+ *
+ * Version 4 (v2.3.4 UX fixes): GEO-02 completion — opening groups gain the
+ * persisted `confirmedOutsidePanorama` flag (backfilled false), and projects
+ * gain the estimate `status` (PRELIMINARY | CONFIRMED), backfilled to the
+ * pre-existing behavior PRELIMINARY. Non-indexed fields only, so no store
+ * shape changes and no room/work data moves.
  */
 
 import Dexie, { type Table } from "dexie";
@@ -26,6 +32,9 @@ import type { CurrencyCode, FormatLocale, RegionId, TaxMode, TaxType, UnitSystem
 
 /** Canonical length value: decimal string in the record's display unit. */
 export type DimString = string;
+
+/** Estimate review state (§9.2): PRELIMINARY until the user confirms it. */
+export type ProjectStatus = "PRELIMINARY" | "CONFIRMED";
 
 export interface ProjectRecord {
   uuid: string;
@@ -47,6 +56,8 @@ export interface ProjectRecord {
   /** Document rate, field value 0..100 as decimal string; null = not set. */
   taxRatePct: string | null;
   regionProfileVersion: string;
+  /** Explicit review state (v2.3.4): only a user action flips it to CONFIRMED. */
+  status: ProjectStatus;
 }
 
 export interface OpeningGroupData {
@@ -60,6 +71,11 @@ export interface OpeningGroupData {
   widthM?: DimString | null;
   heightM?: DimString | null;
   wallId: "L1" | "L2" | "W1" | "W2" | null;
+  /**
+   * GEO-02: user confirmation that an unassigned group sits outside any
+   * panorama. Absent/false keeps the geometry result preliminary.
+   */
+  confirmedOutsidePanorama?: boolean;
 }
 
 export interface RoomRecord {
@@ -176,6 +192,36 @@ export class SmetaMasterDb extends Dexie {
           if (project["taxRatePct"] === undefined) project["taxRatePct"] = null;
           if (project["regionProfileVersion"] === undefined) project["regionProfileVersion"] = "1.0.0";
         });
+      });
+    // v4 (v2.3.4): GEO-02 confirmation flag on opening groups and the
+    // explicit project estimate status. Non-indexed fields — upgrade only.
+    this.version(4)
+      .stores({
+        projects: "uuid, updatedAt, name",
+        rooms: "uuid, projectUuid, order",
+        works: "uuid, projectUuid, order, roomUuids",
+        priceList: "id",
+        settings: "key",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("rooms")
+          .toCollection()
+          .modify((room: Record<string, unknown>) => {
+            const groups = room["openingGroups"];
+            if (Array.isArray(groups)) {
+              room["openingGroups"] = groups.map((g: Record<string, unknown>) => ({
+                ...g,
+                confirmedOutsidePanorama: g["confirmedOutsidePanorama"] === true,
+              }));
+            }
+          });
+        await tx
+          .table("projects")
+          .toCollection()
+          .modify((project: Record<string, unknown>) => {
+            if (project["status"] === undefined) project["status"] = "PRELIMINARY";
+          });
       });
   }
 }

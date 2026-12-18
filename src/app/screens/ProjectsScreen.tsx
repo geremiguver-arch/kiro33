@@ -99,6 +99,9 @@ export function ProjectsScreen() {
             <span className="muted">
               {t("currency.label")}: {project.currency} · {project.region}
             </span>
+            <span className="muted">
+              {t(project.status === "CONFIRMED" ? "project.status.confirmed" : "project.status.preliminary")}
+            </span>
           </a>
           {renaming === project.uuid ? (
             <div className="row-actions">

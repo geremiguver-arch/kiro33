@@ -6,10 +6,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { ManualEditData, RoomRecord } from "../../data/db";
+import type { ManualEditData, OpeningGroupData, RoomRecord } from "../../data/db";
 import {
   applyManualEdits,
   areaFt2Display,
+  computeRoomSummary,
   computeWorkEstimate,
   DEFAULT_PLASTER_PARAMS,
   formatMinor,
@@ -167,5 +168,49 @@ describe("workflow: F-11 manual edits", () => {
     // markup base = materials + labor = 166350 → M(166350 × 1.1) = 182985
     expect(est.summary.upliftTotalMinor).toBe(182985n - 166350n);
     expect(est.summary.docNetMinor).toBe(182985n);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GEO-02 (v2.3.4): the persisted confirmation of unassigned openings outside
+// the panorama reaches the core and clears the preliminary flag.
+// ---------------------------------------------------------------------------
+
+describe("GEO-02: unassigned openings outside the panorama", () => {
+  function panoRoom(group: OpeningGroupData): RoomRecord {
+    return {
+      uuid: "room-pano",
+      projectUuid: "project-1",
+      rev: 0,
+      name: "Pano room",
+      order: 0,
+      lengthFt: "12",
+      widthFt: "10",
+      heightFt: "8",
+      panoramicWalls: ["L1"],
+      openingGroups: [group],
+      comment: null,
+    };
+  }
+
+  const door: OpeningGroupData = { id: "g1", kind: "door", count: 1, widthIn: "36", heightIn: "80", wallId: null };
+
+  it("an unassigned opening with a panorama present stays preliminary", () => {
+    const geometry = computeRoomSummary(panoRoom(door), "imperial");
+    expect(geometry.preliminary).toBe(true);
+    expect(geometry.warnings.some((w) => w.code === "UNASSIGNED_OPENINGS_WITH_PANORAMA")).toBe(true);
+  });
+
+  it("the persisted confirmation clears the preliminary flag", () => {
+    const geometry = computeRoomSummary(panoRoom({ ...door, confirmedOutsidePanorama: true }), "imperial");
+    expect(geometry.preliminary).toBe(false);
+    expect(geometry.warnings.some((w) => w.code === "UNASSIGNED_OPENINGS_WITH_PANORAMA")).toBe(false);
+  });
+
+  it("an absent flag behaves as unconfirmed (pre-v2.3.4 records)", () => {
+    const group = { ...door } as OpeningGroupData;
+    delete group.confirmedOutsidePanorama;
+    const geometry = computeRoomSummary(panoRoom(group), "imperial");
+    expect(geometry.preliminary).toBe(true);
   });
 });

@@ -1,15 +1,19 @@
 /**
- * Result screen (F-05, F-06, F-11): the estimate over the core — grouped
- * lines with provenance badges ("Calculated automatically / Edited manually
- * / Added manually"), a collapsible "Why?" per line built from the calc
- * trace, manual fixes/suppression with "Return to calculation", manual
- * lines, and document markup/discount. Totals always flow through the core
- * summarizer over the effective lines.
+ * Result screen (F-05, F-06, F-11) — ALL works of the room (v2.3.4): a room
+ * may hold several kinds of work, and every one of them is rendered in the
+ * same result — its own calculation block with provenance badges
+ * ("Calculated automatically / Edited manually / Added manually"), a
+ * collapsible "Why?" per line built from the calc trace, manual
+ * fixes/suppression with "Return to calculation", manual lines, and
+ * document markup/discount — plus the room total over all works. The
+ * room-level PDF is built from the same per-work inputs, so the invariant
+ * holds: saved ⇒ visible in the result ⇒ present in the project PDF.
+ * Totals always flow through the core summarizer over the effective lines.
  */
 
 import { useEffect, useState } from "react";
 import { enUS, t, GROUP_LABEL_KEYS, type MessageKey } from "../../i18n/en-US";
-import { db, type ManualEditData, type RoomRecord, type WorkRecord } from "../../data/db";
+import { db, type ManualEditData, type ProjectRecord, type RoomRecord, type WorkRecord } from "../../data/db";
 import { loadPriceMap, loadProfile, saveRoomWithWorks, worksOfRoom } from "../../data/repo";
 import {
   estimateFromRecords,
@@ -20,9 +24,12 @@ import {
   qtyDisplay,
   readAdjustments,
   readWorkParams,
+  workTotalMinor,
   type AdjustmentsParams,
   type EffectiveLine,
   type PriceMap,
+  type WorkEstimate,
+  type WorkParams,
 } from "../model/workflow";
 import { serializeSnapshot } from "../model/snapshot";
 import type { EstimateGroupId } from "../../core/calc";
@@ -43,34 +50,51 @@ function lineLabel(line: EffectiveLine): string {
   return line.labelKey in enUS ? t(line.labelKey as MessageKey) : line.labelKey;
 }
 
+function workTitle(work: WorkRecord): string {
+  return t(work.calculator === "PL" ? "work.plaster" : "work.tile");
+}
+
 interface WorkState {
-  room: RoomRecord;
   work: WorkRecord;
-  params: ReturnType<typeof readWorkParams>;
+  params: WorkParams;
   adjustments: AdjustmentsParams;
+  estimate: WorkEstimate;
 }
 
 export function ResultScreen({ projectId, roomId }: { projectId: string; roomId: string }) {
   const [prices, setPrices] = useState<PriceMap | null>(null);
+  const [project, setProject] = useState<ProjectRecord | null>(null);
+  const [room, setRoom] = useState<RoomRecord | null>(null);
   const [missing, setMissing] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  const [workState, setWorkState] = useState<WorkState | null>(null);
+  const [workStates, setWorkStates] = useState<WorkState[] | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
-      const [loadedPrices, room] = await Promise.all([loadPriceMap(), db.rooms.get(roomId)]);
-      if (!room || room.projectUuid !== projectId) {
+      const [loadedPrices, loadedRoom, loadedProject] = await Promise.all([
+        loadPriceMap(),
+        db.rooms.get(roomId),
+        db.projects.get(projectId),
+      ]);
+      if (!loadedRoom || loadedRoom.projectUuid !== projectId || !loadedProject) {
         setMissing(true);
         return;
       }
-      const work = (await worksOfRoom(projectId, roomId))[0];
-      if (!work) {
-        setMissing(true);
-        return;
-      }
+      const records = await worksOfRoom(projectId, roomId);
+      const tax = projectTaxSpec(loadedProject);
       setPrices(loadedPrices);
-      setWorkState({ room, work, params: readWorkParams(work.params), adjustments: readAdjustments(work.params) });
+      setProject(loadedProject);
+      setRoom(loadedRoom);
+      // Every saved work of the room gets its own result block — none is dropped.
+      setWorkStates(
+        records.map((work) => ({
+          work,
+          params: readWorkParams(work.params),
+          adjustments: readAdjustments(work.params),
+          estimate: estimateFromRecords(loadedRoom, work.params, work.manualEdits, loadedPrices, tax),
+        })),
+      );
     })();
   }, [projectId, roomId]);
 
@@ -83,7 +107,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       </main>
     );
   }
-  if (prices === null || workState === null) {
+  if (prices === null || workStates === null || room === null || project === null) {
     return (
       <main className="app" aria-busy="true">
         <div className="skeleton" />
@@ -91,91 +115,119 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
     );
   }
 
-  const { room, work, adjustments } = workState;
-  const estimate = estimateFromRecords(room, work.params, work.manualEdits, prices);
-  const suppressedCount = work.manualEdits.filter((e) => e.kind === "suppress").length;
+  /** Room total over ALL works (each through the core summarizer). */
+  const roomTotal = workStates.reduce((acc, ws) => acc + workTotalMinor(ws.estimate.summary), 0n);
 
-  /** Room-level PDF from the same snapshot structures the screen renders. */
-  async function roomPdfBytes(): Promise<Uint8Array> {
-    const project = await db.projects.get(projectId);
-    if (!project) throw new Error(`project not found: ${projectId}`);
-    const profile = await loadProfile();
+  const taxSpec = projectTaxSpec(project);
+
+  /** Room-level PDF from the same snapshot structures the screen renders —
+   * one block per work, so the project document never loses a saved work. */
+  const roomPdfBytes = async (): Promise<Uint8Array> => {
     const data = buildEstimatePdfData({
       documentDate: documentDateFor(project),
-      contractor: profile,
+      contractor: await loadProfile(),
       project: { name: project.name, address: project.address, clientName: project.clientName },
-      rooms: [{ roomName: room.name, works: [workPdfInput(room, work, prices!, projectTaxSpec(project))] }],
+      rooms: [
+        {
+          roomName: room.name,
+          works: workStates.map((ws) => workPdfInput(room, ws.work, prices, taxSpec)),
+        },
+      ],
       labeler: projectLabeler(project),
       editedSuffix: "(edited)",
       currency: project.currency,
       formatLocale: project.formatLocale,
       taxLabel: t(`tax.${project.taxType}`),
+      estimateConfirmed: project.status === "CONFIRMED",
     });
     // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).
     const { renderEstimatePdf } = await import("../../pdf/render");
     return renderEstimatePdf(data);
-  }
+  };
 
-  function noteFor(outcome: ShareOutcome): string {
-    return outcome === "shared" ? t("pdf.shared") : outcome === "downloaded" ? t("pdf.downloaded") : t("pdf.cancelled");
-  }
+  const noteFor = (outcome: ShareOutcome): string =>
+    outcome === "shared" ? t("pdf.shared") : outcome === "downloaded" ? t("pdf.downloaded") : t("pdf.cancelled");
 
-  async function shareRoomPdf(): Promise<void> {
+  const shareRoomPdf = async (): Promise<void> => {
     try {
       const bytes = await roomPdfBytes();
-      const outcome = await shareOrDownloadPdf(bytes, estimatePdfFilename(new Date().toISOString(), work.uuid));
+      const outcome = await shareOrDownloadPdf(bytes, estimatePdfFilename(new Date().toISOString(), roomId));
       setShareNote(noteFor(outcome));
     } catch {
       setShareNote(t("share.error"));
     }
-  }
+  };
 
-  async function downloadRoomPdf(): Promise<void> {
+  const downloadRoomPdf = async (): Promise<void> => {
     try {
       const bytes = await roomPdfBytes();
-      downloadFile(bytes, estimatePdfFilename(new Date().toISOString(), work.uuid));
+      downloadFile(bytes, estimatePdfFilename(new Date().toISOString(), roomId));
       setShareNote(t("pdf.downloaded"));
     } catch {
       setShareNote(t("share.error"));
     }
-  }
+  };
 
-  /** Persists the room with the updated manual edits and a fresh snapshot (F-12). */
-  async function persist(nextEdits: ManualEditData[], nextAdjustments: AdjustmentsParams): Promise<void> {
-    if (!workState) return;
+  /**
+   * Persists one work's updated manual edits/adjustments and a fresh
+   * snapshot (F-12) while keeping every other saved work of the room intact
+   * — saveRoomWithWorks replaces the whole works list, so the untouched
+   * works ride along with their stored parameters and snapshots.
+   */
+  const persist = async (workUuid: string, nextEdits: ManualEditData[], nextAdjustments: AdjustmentsParams): Promise<void> => {
     setSaveStatus("saving");
     try {
-      const params: Record<string, unknown> = { ...workState.work.params, ...workState.params, adjustments: nextAdjustments, workUuid: workState.work.uuid };
-      const re = estimateFromRecords(workState.room, params, nextEdits, prices!);
-      await saveRoomWithWorks({
-        room: workState.room,
-        works: [
-          {
-            params,
-            manualEdits: nextEdits,
-            calculator: workState.work.calculator,
-            resultJson: serializeSnapshot(re.base, re.effective, re.summary),
-          },
-        ],
+      const drafts = workStates.map((ws) => {
+        if (ws.work.uuid !== workUuid) {
+          return {
+            params: ws.work.params,
+            manualEdits: [...ws.work.manualEdits],
+            calculator: ws.work.calculator,
+            resultJson: ws.work.resultJson,
+          };
+        }
+        const params: Record<string, unknown> = { ...ws.work.params, ...ws.params, adjustments: nextAdjustments, workUuid: ws.work.uuid };
+        const estimate = estimateFromRecords(room, params, nextEdits, prices, taxSpec);
+        return {
+          params,
+          manualEdits: nextEdits,
+          calculator: ws.work.calculator,
+          resultJson: serializeSnapshot(estimate.base, estimate.effective, estimate.summary),
+        };
       });
-      setWorkState((prev) => (prev ? { ...prev, work: { ...prev.work, manualEdits: nextEdits, params } } : prev));
+      await saveRoomWithWorks({ room, works: drafts });
+      setWorkStates((prev) =>
+        prev
+          ? prev.map((ws) => {
+              if (ws.work.uuid !== workUuid) return ws;
+              const rawParams = drafts.find((d) => d.params["workUuid"] === workUuid)?.params ?? ws.work.params;
+              return {
+                ...ws,
+                work: { ...ws.work, manualEdits: nextEdits, params: rawParams },
+                adjustments: nextAdjustments,
+                estimate: estimateFromRecords(room, rawParams, nextEdits, prices, taxSpec),
+              };
+            })
+          : prev,
+      );
       setSaveStatus("saved");
     } catch {
       setSaveStatus("error");
     }
-  }
+  };
 
-  function addEdit(edit: ManualEditData): void {
-    const next = [...work.manualEdits.filter((e) => !sameTarget(e, edit)), edit];
-    void persist(next, adjustments);
-  }
+  const addEdit = (edit: ManualEditData, current: WorkState): void => {
+    const next = [...current.work.manualEdits.filter((e) => !sameTarget(e, edit)), edit];
+    void persist(current.work.uuid, next, current.adjustments);
+  };
 
-  function removeEditsFor(slotKey: string): void {
+  const removeEditsFor = (slotKey: string, current: WorkState): void => {
     void persist(
-      work.manualEdits.filter((e) => e.kind === "manual" || e.slotKey !== slotKey),
-      adjustments,
+      current.work.uuid,
+      current.work.manualEdits.filter((e) => e.kind === "manual" || e.slotKey !== slotKey),
+      current.adjustments,
     );
-  }
+  };
 
   return (
     <main className="app">
@@ -202,21 +254,82 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
         </p>
       )}
 
+      {workStates.length === 0 && <div className="empty">{t("result.noWorks")}</div>}
+
+      {workStates.map((ws) => (
+        <WorkResultBlock
+          key={ws.work.uuid}
+          state={ws}
+          onAddManual={(edit) => addEdit(edit, ws)}
+          onRestoreLine={(slotKey) => removeEditsFor(slotKey, ws)}
+          onRestoreAllSuppressed={() =>
+            void persist(
+              ws.work.uuid,
+              ws.work.manualEdits.filter((e) => e.kind !== "suppress"),
+              ws.adjustments,
+            )
+          }
+          onRemoveManual={(slotKey) =>
+            void persist(
+              ws.work.uuid,
+              ws.work.manualEdits.filter((e) => !(e.kind === "manual" && e.slotKey === slotKey)),
+              ws.adjustments,
+            )
+          }
+          onChangeAdjustments={(next) => void persist(ws.work.uuid, ws.work.manualEdits, next)}
+          nextManualSlot={() => `manual-${ws.work.manualEdits.length + 1}-${ws.work.uuid.slice(0, 8)}`}
+        />
+      ))}
+
+      <p className="total project-total">
+        {t("result.roomTotal")}: {formatMinor(roomTotal)}
+      </p>
+
+      <BottomNav current="projects" />
+    </main>
+  );
+}
+
+function sameTarget(a: ManualEditData, b: ManualEditData): boolean {
+  return a.kind !== "manual" && b.kind !== "manual" && a.slotKey === b.slotKey;
+}
+
+/** One saved work of the room: its own calculation, lines and adjustments. */
+function WorkResultBlock({
+  state,
+  onAddManual,
+  onRestoreLine,
+  onRestoreAllSuppressed,
+  onRemoveManual,
+  onChangeAdjustments,
+  nextManualSlot,
+}: {
+  state: WorkState;
+  onAddManual: (edit: ManualEditData) => void;
+  onRestoreLine: (slotKey: string) => void;
+  onRestoreAllSuppressed: () => void;
+  onRemoveManual: (slotKey: string) => void;
+  onChangeAdjustments: (next: AdjustmentsParams) => void;
+  nextManualSlot: () => string;
+}) {
+  const { work, adjustments, estimate } = state;
+  const suppressedCount = work.manualEdits.filter((e) => e.kind === "suppress").length;
+
+  return (
+    <section className="work-result">
+      <h2>
+        {workTitle(work)}{" "}
+        <span className="muted">
+          {t("estimate.total")}: {formatMinor(workTotalMinor(estimate.summary))}
+        </span>
+      </h2>
+
       {estimate.effective.length === 0 && <div className="empty">{t("result.noWorks")}</div>}
 
       {suppressedCount > 0 && (
         <p className="muted">
-          {t("result.suppressed", { count: suppressedCount })}{' '}
-          <button
-            type="button"
-            className="linklike"
-            onClick={() =>
-              void persist(
-                work.manualEdits.filter((e) => e.kind !== "suppress"),
-                adjustments,
-              )
-            }
-          >
+          {t("result.suppressed", { count: suppressedCount })}{" "}
+          <button type="button" className="linklike" onClick={onRestoreAllSuppressed}>
             {t("result.restore")}
           </button>
         </p>
@@ -231,40 +344,19 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
           isManual={line.source === "manual"}
           hasEdits={work.manualEdits.some((e) => e.kind !== "manual" && e.slotKey === line.slotKey)}
           onFix={(qty, unitPriceMinor, unit) =>
-            addEdit({ kind: "fix", slotKey: line.slotKey, qty, unit, unitPriceMinor })
+            onAddManual({ kind: "fix", slotKey: line.slotKey, qty, unit, unitPriceMinor })
           }
-          onSuppress={() => addEdit({ kind: "suppress", slotKey: line.slotKey })}
-          onRestore={() => removeEditsFor(line.slotKey)}
-          onRemoveManual={() =>
-            void persist(
-              work.manualEdits.filter((e) => !(e.kind === "manual" && e.slotKey === line.slotKey)),
-              adjustments,
-            )
-          }
+          onSuppress={() => onAddManual({ kind: "suppress", slotKey: line.slotKey })}
+          onRestore={() => onRestoreLine(line.slotKey)}
+          onRemoveManual={() => onRemoveManual(line.slotKey)}
         />
       ))}
 
-      <AddManualLine
-        onAdd={(edit) => void persist([...work.manualEdits, edit], adjustments)}
-        nextSlot={() => `manual-${work.manualEdits.length + 1}-${work.uuid.slice(0, 8)}`}
-      />
+      <AddManualLine onAdd={onAddManual} nextSlot={nextManualSlot} />
 
-      <AdjustmentsEditor
-        adjustments={adjustments}
-        summary={estimate.summary}
-        onChange={(next) => {
-          setWorkState((prev) => (prev ? { ...prev, adjustments: next } : prev));
-          void persist(work.manualEdits, next);
-        }}
-      />
-
-      <BottomNav current="projects" />
-    </main>
+      <AdjustmentsEditor adjustments={adjustments} summary={estimate.summary} onChange={onChangeAdjustments} />
+    </section>
   );
-}
-
-function sameTarget(a: ManualEditData, b: ManualEditData): boolean {
-  return a.kind !== "manual" && b.kind !== "manual" && a.slotKey === b.slotKey;
 }
 
 function LineCard({
@@ -364,7 +456,7 @@ function LineCard({
 }
 
 // Hidden (suppressed) lines have no card; the restore-all control lives in
-// the suppressed-count note.
+// the suppressed-count note of each work block.
 
 function AddManualLine({ onAdd, nextSlot }: { onAdd: (edit: ManualEditData) => void; nextSlot: () => string }) {
   const [open, setOpen] = useState(false);
