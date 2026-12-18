@@ -22,6 +22,7 @@ import {
 import { calculateTile, type TileInput, type TileSurfaceInput } from "../../core/tile";
 import { computeRoomGeometry, type RoomGeometry, type WallId } from "../../core/geometry";
 import {
+  type ExactQty,
   type Rat,
   div,
   fromExactQty,
@@ -727,6 +728,11 @@ export function projectTotalMinor(works: readonly { summary: EstimateSummary }[]
 // Formatting
 // ---------------------------------------------------------------------------
 
+/** ExactQty unit price → half-up minor units (line display and PDF share it). */
+export function minorFromExactQty(q: ExactQty): MinorUnit {
+  return roundHalfUpBigInt(fromExactQty(q));
+}
+
 /** Integer minor units → "$1,234.56" (USD, 2 minor digits). */
 export function formatMinor(value: MinorUnit | null): string {
   if (value === null) return "—";
@@ -749,10 +755,16 @@ export function parseMoneyMinor(raw: string): number | null {
 
 /** Quantity display for a line: exact quantity (2 decimals) with unit. */
 export function qtyDisplay(line: EstimateLine): string {
+  const number = qtyDisplayNoUnit(line);
+  return line.unit ? `${number} ${line.unit}` : number;
+}
+
+/** Quantity without the unit suffix (PDF column layout uses its own unit column). */
+export function qtyDisplayNoUnit(line: EstimateLine): string {
   if (line.qtyExact === null) return "—";
   const scaled = mul(line.qtyExact, fromInt(100n));
   const halfUp = roundHalfUpBigInt(scaled);
   const whole = halfUp / 100n;
   const frac = (halfUp % 100n).toString().padStart(2, "0");
-  return `${whole}.${frac}${line.unit ? ` ${line.unit}` : ""}`;
+  return `${whole}.${frac}`;
 }

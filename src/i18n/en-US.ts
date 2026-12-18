@@ -233,6 +233,32 @@ export const enUS = {
   "price.tile-wall-box": "Wall tile, box",
   "price.glue-bag": "Adhesive, bag",
   "price.grout-pack": "Grout, pack",
+  "pdf.title": "Estimate PDF",
+  "pdf.generating": "Generating…",
+  "pdf.draft": "Draft — preliminary estimate, not a final quote",
+  "pdf.previewError": "Preview is unavailable — use Download below.",
+  "pdf.download": "Download PDF",
+  "pdf.share": "Share PDF",
+  "pdf.print": "Print",
+  "pdf.open": "Estimate PDF",
+  "pdf.shared": "Shared",
+  "pdf.downloaded": "Saved to downloads",
+  "pdf.cancelled": "Sharing cancelled",
+  "share.error": "Sharing is unavailable — the file was downloaded instead.",
+  "backup.title": "Backup",
+  "backup.hint": "A single JSON file with all projects, prices and settings. Restoring replaces all current data.",
+  "backup.export": "Export backup",
+  "backup.import": "Import backup",
+  "backup.importing": "Importing…",
+  "backup.confirmOverwrite": "Replace ALL current data with the backup? This cannot be undone.",
+  "backup.imported": "Backup restored",
+  "backup.errorTooNew": "This backup was created by a newer version of the app. Update the app and try again.",
+  "backup.errorInvalid": "This file is not a valid SmetaMaster backup.",
+  "settings.offlineReady": "Ready for offline use",
+  "settings.offlinePreparing": "Preparing offline storage — open the app once more while online.",
+  "settings.offlineUnsupported": "Offline mode is unavailable in this browser; data still stays on the device.",
+  "update.available": "An update is ready",
+  "update.reload": "Reload",
 } as const;
 
 export type MessageKey = keyof typeof enUS;
@@ -246,3 +272,13 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
     return value === undefined ? `{${name}}` : String(value);
   });
 }
+
+/** Group display labels by estimate group id (F-08; UI and PDF share it). */
+export const GROUP_LABEL_KEYS: Record<import("../core/calc").EstimateGroupId, MessageKey> = {
+  MATERIALS: "estimate.materials",
+  EQUIPMENT: "estimate.equipment",
+  LABOR: "estimate.labor",
+  DELIVERY: "estimate.delivery",
+  LIFTING: "estimate.lifting",
+  OTHER: "estimate.other",
+};

@@ -219,6 +219,9 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       <p className="total project-total">
         {t("project.projectTotal")}: {formatMinor(projectTotal)}
       </p>
+      <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>
+        {t("pdf.open")}
+      </a>
       <BottomNav current="projects" />
     </main>
   );

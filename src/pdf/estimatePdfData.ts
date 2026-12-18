@@ -1,0 +1,207 @@
+/**
+ * Pure PDF data builder (F-08, §9.2 OUT-01). Turns the same structures the
+ * screen renders — effective lines plus the core summary — into a
+ * render-ready document. No pdf-lib here, no I/O: the builder is what the
+ * identity test compares against the core computation, so the PDF can never
+ * hold different numbers than the screen.
+ *
+ * Draft rule (§9.2, N-04): a document is a draft while it carries
+ * unconfirmed warnings, unevaluated lines (unknown price ≠ 0) or core
+ * errors; an unknown price renders as "—" and never as zero.
+ */
+
+import {
+  type CalcError,
+  type EstimateGroupId,
+  type EstimateSummary,
+} from "../core/calc";
+import type { EffectiveLine } from "../app/model/workflow";
+import type { MinorUnit } from "../core/money";
+
+export interface PdfWorkInput {
+  /** Display title, e.g. "Plastering — Room 1". */
+  readonly title: string;
+  readonly effective: readonly EffectiveLine[];
+  readonly summary: EstimateSummary;
+  /** Unconfirmed warnings; any warning makes the document a draft. */
+  readonly warnings: readonly CalcError[];
+  readonly errors: readonly CalcError[];
+}
+
+export interface PdfContractor {
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string;
+}
+
+export interface PdfProjectInfo {
+  readonly name: string;
+  readonly address: string | null;
+  readonly clientName: string | null;
+}
+
+export interface PdfLineRow {
+  readonly label: string;
+  /** Resolved display quantity with unit; "—" when the line has none (N-04). */
+  readonly qty: string;
+  readonly unit: string;
+  readonly unitPrice: string;
+  /** Resolved display amount; "—" when the price is unknown (N-04). */
+  readonly amount: string;
+  /** True for a line the user manually fixed (F-11 mark, TZ §9.2). */
+  readonly edited: boolean;
+}
+
+export interface PdfGroupBlock {
+  readonly groupId: EstimateGroupId;
+  readonly title: string;
+  readonly rows: readonly PdfLineRow[];
+  /** Group total over priced lines; lines without prices stay "—". */
+  readonly totalMinor: MinorUnit;
+  readonly unpricedLines: number;
+}
+
+export interface PdfWorkBlock {
+  readonly title: string;
+  readonly groups: readonly PdfGroupBlock[];
+  /** docNet, or the known part when lines lack prices (N-04). */
+  readonly totalMinor: MinorUnit;
+  readonly warnings: readonly string[];
+  readonly errors: readonly string[];
+}
+
+export interface PdfRoomBlock {
+  readonly roomName: string;
+  readonly works: readonly PdfWorkBlock[];
+}
+
+export interface PdfEstimateData {
+  readonly documentDate: string;
+  readonly contractor: PdfContractor;
+  readonly project: PdfProjectInfo;
+  readonly rooms: readonly PdfRoomBlock[];
+  /** Document-level group totals summed across all works (F-08). */
+  readonly groupTotals: readonly { readonly groupId: EstimateGroupId; readonly title: string; readonly totalMinor: MinorUnit }[];
+  readonly subtotalMinor: MinorUnit;
+  readonly markupMinor: MinorUnit;
+  readonly discountMinor: MinorUnit;
+  /** docNet of the whole document; null while lines lack prices (N-04). */
+  readonly totalMinor: MinorUnit | null;
+  readonly knownPartMinor: MinorUnit;
+  readonly unevaluatedLines: number;
+  readonly draft: boolean;
+  readonly draftReasons: readonly string[];
+}
+
+export interface PdfLabeler {
+  /** i18n key or user text → display string. */
+  readonly line: (labelKey: string) => string;
+  readonly group: (groupId: EstimateGroupId) => string;
+  /** A rendered line ("12.50 sq ft"); the dash renders null as "—" (N-04). */
+  readonly qty: (line: EffectiveLine) => string;
+  readonly price: (line: EffectiveLine) => string;
+  readonly amount: (line: EffectiveLine) => string;
+}
+
+export interface BuildPdfDataInput {
+  readonly documentDate: string;
+  readonly contractor: PdfContractor;
+  readonly project: PdfProjectInfo;
+  /** Rooms in display order; each carries its works' snapshot inputs. */
+  readonly rooms: readonly { readonly roomName: string; readonly works: readonly PdfWorkInput[] }[];
+  readonly labeler: PdfLabeler;
+  /** Suffix marking manually edited lines (F-11), e.g. "(edited)". */
+  readonly editedSuffix: string;
+}
+
+function groupLines(lines: readonly EffectiveLine[], order: readonly EstimateGroupId[]): Map<EstimateGroupId, EffectiveLine[]> {
+  const map = new Map<EstimateGroupId, EffectiveLine[]>(order.map((id) => [id, []]));
+  for (const line of lines) {
+    map.get(line.groupId)?.push(line);
+  }
+  return map;
+}
+
+export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData {
+  const groupOrder: EstimateGroupId[] = ["MATERIALS", "EQUIPMENT", "LABOR", "DELIVERY", "LIFTING", "OTHER"];
+
+  const groupTotals = new Map<EstimateGroupId, MinorUnit>(groupOrder.map((id) => [id, 0n]));
+  let subtotal = 0n;
+  let markup = 0n;
+  let discount = 0n;
+  let knownPart = 0n;
+  let unevaluated = 0n;
+  let totalMinor: MinorUnit = 0n;
+
+  const rooms = input.rooms.map(({ roomName, works }) => ({
+    roomName,
+    works: works.map((work) => {
+      const byGroup = groupLines(work.effective, groupOrder);
+      const groups: PdfGroupBlock[] = groupOrder
+        .map((groupId) => {
+          const lines = byGroup.get(groupId) ?? [];
+          const summaryGroup = work.summary.groups.find((g) => g.groupId === groupId);
+          return {
+            groupId,
+            title: input.labeler.group(groupId),
+            rows: lines.map((line) => ({
+              label: input.labeler.line(line.labelKey) + (line.source === "edited" ? ` ${input.editedSuffix}` : ""),
+              qty: input.labeler.qty(line),
+              unit: line.unit,
+              unitPrice: input.labeler.price(line),
+              amount: input.labeler.amount(line),
+              edited: line.source === "edited",
+            })),
+            totalMinor: summaryGroup?.totalMinor ?? 0n,
+            unpricedLines: summaryGroup?.unpricedLines ?? 0,
+          };
+        })
+        .filter((group) => group.rows.length > 0);
+
+      for (const group of groups) groupTotals.set(group.groupId, (groupTotals.get(group.groupId) ?? 0n) + group.totalMinor);
+      subtotal += work.summary.subtotalMinor;
+      markup += work.summary.upliftTotalMinor;
+      discount += work.summary.discountTotalMinor;
+      knownPart += work.summary.knownPartMinor;
+      unevaluated += BigInt(work.summary.unevaluatedLines);
+      totalMinor += work.summary.docNetMinor ?? work.summary.knownPartMinor;
+
+      return {
+        title: work.title,
+        groups,
+        totalMinor: work.summary.docNetMinor ?? work.summary.knownPartMinor,
+        warnings: work.warnings.map((w) => w.message),
+        errors: work.errors.map((e) => e.message),
+      };
+    }),
+  }));
+
+  const documentUnevaluated = Number(unevaluated);
+  const draftReasons = [
+    ...input.rooms.flatMap(({ works }) =>
+      works.flatMap((work) => [
+        ...work.errors.map((e) => `error: ${e.message}`),
+        ...work.warnings.map((w) => `warning: ${w.message}`),
+      ]),
+    ),
+  ];
+  if (documentUnevaluated > 0) draftReasons.push(`unevaluated lines: ${documentUnevaluated}`);
+
+  return {
+    documentDate: input.documentDate,
+    contractor: input.contractor,
+    project: input.project,
+    rooms,
+    groupTotals: groupOrder
+      .filter((id) => (groupTotals.get(id) ?? 0n) !== 0n)
+      .map((groupId) => ({ groupId, title: input.labeler.group(groupId), totalMinor: groupTotals.get(groupId) ?? 0n })),
+    subtotalMinor: subtotal,
+    markupMinor: markup,
+    discountMinor: discount,
+    totalMinor: documentUnevaluated > 0 ? null : totalMinor,
+    knownPartMinor: knownPart,
+    unevaluatedLines: documentUnevaluated,
+    draft: draftReasons.length > 0,
+    draftReasons,
+  };
+}

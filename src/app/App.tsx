@@ -3,18 +3,37 @@
  * renders core output; no numbers are computed here.
  */
 
+import { useEffect, useState } from "react";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ProjectScreen } from "./screens/ProjectScreen";
 import { RoomScreen } from "./screens/RoomScreen";
 import { ResultScreen } from "./screens/ResultScreen";
+import { PdfScreen } from "./screens/PdfScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useRoute } from "./router";
 import { t } from "../i18n/en-US";
+import { applyUpdate, onUpdateAvailable } from "./pwa";
+
+/** §9.1: a ready service-worker update surfaces as a notice, never auto-applies. */
+function UpdateNotice() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => onUpdateAvailable(() => setAvailable(true)), []);
+  if (!available) return null;
+  return (
+    <div className="update-notice" role="status">
+      <span>{t("update.available")}</span>
+      <button type="button" className="btn btn-secondary" onClick={applyUpdate}>
+        {t("update.reload")}
+      </button>
+    </div>
+  );
+}
 
 export function App() {
   const route = useRoute();
-  switch (route.name) {
+  const screen = (() => {
+    switch (route.name) {
     case "projects":
       return <ProjectsScreen />;
     case "project":
@@ -23,6 +42,8 @@ export function App() {
       return <RoomScreen key={route.roomId} projectId={route.projectId} roomId={route.roomId} />;
     case "result":
       return <ResultScreen key={route.roomId} projectId={route.projectId} roomId={route.roomId} />;
+    case "pdf":
+      return <PdfScreen key={route.projectId} projectId={route.projectId} />;
     case "prices":
       return <PriceListScreen />;
     case "settings":
@@ -35,5 +56,12 @@ export function App() {
           <a href="#/">{t("nav.back")}</a>
         </main>
       );
-  }
+    }
+  })();
+  return (
+    <>
+      <UpdateNotice />
+      {screen}
+    </>
+  );
 }
