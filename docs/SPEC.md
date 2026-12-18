@@ -120,6 +120,20 @@ Assumptions, in force until a datasheet says otherwise:
 4. Without the required parameters the grout line is explicitly incomplete
    (N-04) — no «universal density» is substituted.
 
+- **paint.ts** — PA (§5.4) + optional putty stage (SH §5.7): the area is
+  `wallNetM2 + ceilingM2` of the enabled surfaces from GEO-03 (deductions
+  never re-derived, PA-T02 allows no «≤50% openings» cap). A coat rate is
+  COVERAGE (`litres = A×coats/coverage`) or CONSUMPTION
+  (`litres = A×coats×rate`) — stored with its unit, never both; the primer
+  runs the same algorithm with its own inputs, one coat by default; reserve
+  default 0 applies to the purchase litres only, never to the area or labor;
+  `packs = packs(target, packL)`; labor = A × rate per finished cycle, and
+  an unpriced operation produces no line (PA-T03-US totals $952.00 without
+  a priming rate). Putty: `kg = A×layers×rate`, bags = `packs(target, bagKg)`;
+  a full-layer datasheet rate is never multiplied by a thickness. Coats and
+  layers are integers 0..30, 0 = coat off (TZ 1..30 extended for primer-only
+  jobs). Zero area → zero line, no purchase (N-04).
+
 ## Tests (Vitest, 307 passing)
 
 Stage 2 (QuickQuote transfer, §13.2):

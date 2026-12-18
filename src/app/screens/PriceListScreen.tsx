@@ -20,6 +20,8 @@ const PRICE_LABEL_KEYS = {
   "tile-wall-box": "price.tile-wall-box",
   "glue-bag": "price.glue-bag",
   "grout-pack": "price.grout-pack",
+  "paint-pack": "price.paint-pack",
+  "putty-bag": "price.putty-bag",
 } as const;
 
 type CatalogId = keyof typeof PRICE_LABEL_KEYS;

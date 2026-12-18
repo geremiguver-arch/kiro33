@@ -134,7 +134,10 @@ export interface WorkRecord {
   projectUuid: string;
   roomUuids: string[];
   rev: number;
-  calculator: "PL" | "TI";
+  /** Calculator kind; params JSON is typed per kind in workflow-params.
+   * "PA" (paint, v4 stage 3) is params-only: the works store keeps its
+   * indexes, so no Dexie schema change or upgrade pass is needed. */
+  calculator: "PL" | "TI" | "PA";
   params: Record<string, unknown>; // typed per calculator, see workflow.ts
   manualEdits: ManualEditData[];
   /** Atomic recalc result snapshot (F-12): JSON of lines + summary + errors. */
