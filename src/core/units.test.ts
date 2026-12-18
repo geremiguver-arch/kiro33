@@ -9,10 +9,48 @@ import {
   liquidToL,
   lengthToM,
   massToKg,
+  parseCountInput,
   parseUserNumber,
   ratePerAreaToKgPerM2,
 } from "./units";
 import { fromDecimalString, fromInt, toDecimalString } from "./rational";
+
+describe("parseCountInput (v3 stage 2: strict counter validation)", () => {
+  it("accepts whole numbers within range, including zero", () => {
+    expect(parseCountInput("0", 0, 100000)).toEqual({ ok: true, value: 0 });
+    expect(parseCountInput("12", 0, 100000)).toEqual({ ok: true, value: 12 });
+    expect(parseCountInput(" 12 ", 0, 100000)).toEqual({ ok: true, value: 12 });
+  });
+
+  it("rejects garbage, exponents and spaces (no silent 0)", () => {
+    expect(parseCountInput("abc", 0, 100000)).toEqual({
+      ok: false,
+      error: { code: "NOT_A_NUMBER", message: "value is not a number" },
+    });
+    expect(parseCountInput("1e3", 0, 100000).ok).toBe(false);
+    expect(parseCountInput("", 0, 100000).ok).toBe(false);
+    expect(parseCountInput(" ", 0, 100000).ok).toBe(false);
+  });
+
+  it("rejects negatives and decimals", () => {
+    expect(parseCountInput("-5", 0, 100000)).toEqual({
+      ok: false,
+      error: { code: "NEGATIVE", message: "negative counts are not accepted" },
+    });
+    expect(parseCountInput("2.5", 0, 100000)).toEqual({
+      ok: false,
+      error: { code: "NOT_AN_INTEGER", message: "a whole number is required" },
+    });
+  });
+
+  it("enforces the range on both ends", () => {
+    expect(parseCountInput("100001", 0, 100000).ok).toBe(false);
+    expect(parseCountInput("100000", 0, 100000)).toEqual({ ok: true, value: 100000 });
+    expect(parseCountInput("0", 1, 30).ok).toBe(false);
+    expect(parseCountInput("30", 1, 30)).toEqual({ ok: true, value: 30 });
+    expect(parseCountInput("31", 1, 30).ok).toBe(false);
+  });
+});
 
 describe("N-01 exact conversion factors", () => {
   it("carries the literal factor table", () => {

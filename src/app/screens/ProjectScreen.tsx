@@ -20,7 +20,7 @@ import {
 import { regionProfile } from "../../data/regions";
 import { areaDisplay, estimateFromRecords, projectTaxSpec, computeRoomSummary } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
-import { BackBar, BottomNav, Button, NumField, SaveStatusBadge, Toggle } from "../components";
+import { BackBar, BottomNav, Button, ConfirmDialog, NumField, SaveStatusBadge, Toggle } from "../components";
 import type { MinorUnit } from "../../core/money";
 import type { TaxMode } from "../../core/tax";
 import type { SaveStatus } from "../components";
@@ -45,6 +45,8 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [warningsAccepted, setWarningsAccepted] = useState(false);
+  // Stage 2: the tax-rate confirmation goes through the shared ConfirmDialog.
+  const [pendingTaxRate, setPendingTaxRate] = useState<string | null>(null);
 
   useEffect(() => {
     void refresh();
@@ -134,14 +136,9 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       void saveTax({ taxRatePct: null }).catch(() => setTaxStatus("error"));
       return;
     }
-    // §6.2: the user confirms (or edits) the rate before it applies.
-    if (!window.confirm(t("tax.rateConfirm", { rate: value }))) {
-      setTaxRateDraft(currentTaxRatePct ?? "");
-      setTaxStatus("idle");
-      return;
-    }
-    setTaxStatus("saving");
-    void saveTax({ taxRatePct: value }).catch(() => setTaxStatus("error"));
+    // §6.2: the user confirms (or edits) the rate before it applies —
+    // via the shared ConfirmDialog (no browser window.confirm).
+    setPendingTaxRate(value);
   }
 
   async function addRoom(): Promise<void> {
@@ -383,6 +380,21 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
       <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>
         {t("pdf.open")}
       </a>
+      {pendingTaxRate !== null && (
+        <ConfirmDialog
+          message={t("tax.rateConfirm", { rate: pendingTaxRate })}
+          onConfirm={() => {
+            setPendingTaxRate(null);
+            setTaxStatus("saving");
+            void saveTax({ taxRatePct: pendingTaxRate }).catch(() => setTaxStatus("error"));
+          }}
+          onCancel={() => {
+            setPendingTaxRate(null);
+            setTaxRateDraft(currentTaxRatePct ?? "");
+            setTaxStatus("idle");
+          }}
+        />
+      )}
       <BottomNav current="projects" />
     </main>
   );
