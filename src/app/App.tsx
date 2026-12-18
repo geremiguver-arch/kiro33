@@ -3,7 +3,7 @@
  * renders core output; no numbers are computed here.
  */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ProjectScreen } from "./screens/ProjectScreen";
 import { RoomScreen } from "./screens/RoomScreen";
@@ -36,6 +36,13 @@ export function App() {
   // no reload; REG-T-US keeps region out of this decision).
   useSyncExternalStore(subscribeUiLocale, getUiLocale);
   const route = useRoute();
+  // Predictable focus after navigation: the screen container takes focus on
+  // every route change (the dialog triggers already get focus back via
+  // ConfirmDialog's cleanup).
+  const screenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    screenRef.current?.focus({ preventScroll: true });
+  }, [route]);
   const screen = (() => {
     switch (route.name) {
     case "projects":
@@ -65,9 +72,9 @@ export function App() {
     }
   })();
   return (
-    <>
+    <div ref={screenRef} tabIndex={-1} style={{ outline: "none" }}>
       <UpdateNotice />
       {screen}
-    </>
+    </div>
   );
 }

@@ -4,7 +4,7 @@
  * resources; no component holds hardcoded copy.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t, type MessageKey } from "../i18n";
 import { parseCountInput, parseUserNumber, type CountErrorCode } from "../core/units";
 import { formatMinor } from "./model/workflow";
@@ -45,8 +45,11 @@ interface NumFieldProps {
 
 /** Numeric input with the N-01 validation rules surfaced inline. */
 export function NumField({ label, value, onChange, maxDecimals = 3, error }: NumFieldProps) {
+  const id = useId();
+  const errorId = `${id}-error`;
   const parsed = parseUserNumber(value, maxDecimals);
   const invalid = value !== "" && !parsed.ok;
+  const showError = invalid || (error !== undefined && error !== null);
   return (
     <label className="field">
       <span className="field-label">{label}</span>
@@ -56,9 +59,13 @@ export function NumField({ label, value, onChange, maxDecimals = 3, error }: Num
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={invalid ? "invalid" : undefined}
+        aria-invalid={invalid || error ? true : undefined}
+        aria-describedby={showError ? errorId : undefined}
       />
-      {(invalid || error) && (
-        <span className="field-error">{error ?? t("room.dimensionError")}</span>
+      {showError && (
+        <span className="field-error" id={errorId}>
+          {error ?? t("room.dimensionError")}
+        </span>
       )}
     </label>
   );
@@ -89,6 +96,8 @@ interface CountFieldProps {
  * Math.max/Math.trunc coercion.
  */
 export function CountField({ label, value, min = 0, max, allowEmpty = false, onValue }: CountFieldProps) {
+  const id = useId();
+  const errorId = `${id}-error`;
   const [draft, setDraft] = useState<string | null>(null);
   const displayed = draft ?? (value === null ? "" : String(value));
   const parsed = parseCountInput(displayed, min, max);
@@ -117,9 +126,11 @@ export function CountField({ label, value, min = 0, max, allowEmpty = false, onV
           }
         }}
         className={parseError !== null ? "invalid" : undefined}
+        aria-invalid={parseError !== null ? true : undefined}
+        aria-describedby={parseError !== null ? errorId : undefined}
       />
       {parseError !== null && (
-        <span className="field-error">
+        <span className="field-error" id={errorId}>
           {parseError.code === "OUT_OF_RANGE" ? t(COUNT_ERROR_KEYS[parseError.code], { min, max }) : t(COUNT_ERROR_KEYS[parseError.code])}
         </span>
       )}

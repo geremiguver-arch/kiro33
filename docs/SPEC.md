@@ -4,15 +4,24 @@ Sources: TZ_SmetaMaster.docx (rev 1.2, 2026-12-18) — the governing document,
 supplementary TZ PDF v1.0, SmetaMaster_Dossier (REUSE_MATRIX.md,
 TECHNICAL_ANALYSIS.md), donor sources (QuickQuote, BuildVision, EstimatorSuite,
 OpenConstructionERP — selective use). Priority order per supplementary TZ §2:
-main TZ first, then the dossier. Status: release 2 — ALL stages complete
-(core, UI, PDF, backup, offline PWA; v2 stage 1 regions US/UA/RU/PL + tax
-engine + per-project regional snapshot per TZ rev 1.2 (§6.2, §11 stages 2/4,
-F-14, REG-DATA, DEC-07); v2 stage 2 QuickQuote transfer per §13.2 (DEC-07 —
-customer-owned code, rights confirmed); v2 stage 3 es/ru/pl locales + Noto
-Sans PDF embedding; v2 stage 4 backup add-copies, LICENSE/THIRD_PARTY_NOTICES
-in dist, full offline precache, ESLint, dependency updates; v2 stage 5 —
-release finalization: version 2 shown in Settings, 307/307 tests,
-acceptance table closed per APP_REVIEW.md).
+main TZ first, then the dossier. Status: release 3 — ALL stages complete.
+The MVP scope (core, UI, PDF, backup, offline PWA; regions US/UA/RU/PL +
+tax engine + per-project regional snapshot per TZ rev 1.2 (§6.2, §11
+stages 2/4, F-14, REG-DATA, DEC-07); QuickQuote transfer per §13.2
+(DEC-07 — customer-owned code, rights confirmed); es/ru/pl locales +
+Noto Sans PDF embedding; backup add-copies, LICENSE/THIRD_PARTY_NOTICES
+in dist, full offline precache, ESLint, dependency updates; release
+finalization with the acceptance table closed per APP_REVIEW.md) was
+followed by the review-hardening release: data protection (persistent
+storage request, backup reminder, optional AES-GCM backup encryption,
+trash with 30-day retention), strict count validation and bigint money
+display, one shared confirmation dialog, service-worker navigation
+timeout with a versioned cache, strict CSP, an accessibility pass
+(labels, aria-describedby errors, aria-live totals, focus management,
+44px touch targets, AA contrast, axe-core audit), code split by domain
+(workflow split into tax/params/estimate/edits/totals; calculator forms
+extracted from RoomScreen), and release finalization: version 3 shown
+in Settings, the full suite green.
 The earlier build followed the then-locked "US only,
 no tax" restriction; rev 1.2 supersedes it — acceptance (APP_REVIEW.md)
 returned the build on exactly this point, and the core was kept.
@@ -208,7 +217,7 @@ calculators.
   US Letter (612×792 pt). Chosen: **pdf-lib** (MIT) on the standard base-14
   Helvetica faces — MVP content is en-US/ASCII, so no font binary ships and
   no network request is made; the embedded-cyrillic-font requirement returns
-  with the non-English locales (v2 stage 3, DEV_FIXES 5). The pure builder
+  with the non-English locales (DEV_FIXES 5). The pure builder
   (`estimatePdfData.ts`) maps screen structures (effective lines + core
   summary) to document data; the renderer only draws. Identity is enforced
   by test: serialized snapshot → PDF data → compared with the core summary.

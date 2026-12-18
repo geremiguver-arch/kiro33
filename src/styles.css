@@ -79,6 +79,29 @@ h3 {
   gap: 0.35rem;
 }
 
+/* Collapsible card header — a button, so it needs a 44px touch target. */
+.card-header {
+  background: none;
+  border: none;
+  padding: 0.5rem 0.25rem;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 1rem;
+  text-align: left;
+  width: 100%;
+}
+
+.backlink {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  color: #0a6cff;
+  text-decoration: none;
+}
+
 .card-link {
   display: flex;
   flex-direction: column;
@@ -335,7 +358,7 @@ dd {
   font-size: 0.9rem;
   cursor: pointer;
   padding: 0.25rem 0;
-  min-height: 2rem;
+  min-height: 2.75rem; /* 44px touch target (F-13) */
 }
 
 .why-steps {
@@ -356,7 +379,7 @@ dd {
 .why-exact,
 .why-rounded {
   display: block;
-  color: #777;
+  color: #666; /* 5.4:1 on the page background — #777 was 4.48:1, below AA */
 }
 
 /* Save badge ------------------------------------------------------------ */
