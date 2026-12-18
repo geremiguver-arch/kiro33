@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { t } from "../../i18n/en-US";
+import { t } from "../../i18n";
 import { db, type ProjectRecord, type RoomRecord } from "../../data/db";
 import {
   deleteProjectCascade,

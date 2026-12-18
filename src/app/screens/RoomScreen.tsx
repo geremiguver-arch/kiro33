@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { t } from "../../i18n/en-US";
+import { t } from "../../i18n";
 import { db, type ManualEditData, type OpeningGroupData, type RoomRecord } from "../../data/db";
 import { loadPriceMap, saveRoomWithWorks, uuid, worksOfRoom } from "../../data/repo";
 import {

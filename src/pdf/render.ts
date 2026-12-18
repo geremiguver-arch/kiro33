@@ -1,15 +1,31 @@
 /**
  * Client-side PDF rendering (F-10, §9.2 OUT-01): US Letter for the US
- * profile, generated entirely on the device with pdf-lib (MIT). The standard
- * base-14 Helvetica faces are used — all MVP content is en-US/ASCII, so no
- * font binary ships and no network request is ever made.
+ * profile, generated entirely on the device with pdf-lib (MIT) and
+ * @pdf-lib/fontkit. The embedded Noto Sans faces (OFL 1.1, subset at embed
+ * time) replace the base-14 Helvetica faces: Cyrillic, Polish and Spanish
+ * diacritics render on every locale — the old WinAnsi limit is gone.
+ *
+ * pdf-lib encodes custom-font text runs as glyph IDs with no ToUnicode CMap,
+ * which would leave the text layer unsearchable. The renderer builds a
+ * ToUnicode CMap from the exact strings it drew and attaches it to each font
+ * dict, so the document stays copyable/searchable (stage-3 PDF test).
  *
  * Every rendered number comes from the PdfEstimateData built over the core
  * snapshot; this module only draws. Empty profile fields are hidden (§9.2);
  * a draft document carries its marking on every page.
  */
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import {
+  PDFDocument,
+  PDFName,
+  rgb,
+  type PDFDict,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
+import type { Font as FontkitFont } from "@pdf-lib/fontkit";
+import { t } from "../i18n";
 import { type PdfEstimateData } from "./estimatePdfData";
 import { formatMoneyMinor } from "../app/model/format";
 import type { MinorUnit } from "../core/money";
@@ -31,20 +47,27 @@ function fmtMoney(data: PdfEstimateData, value: MinorUnit | null): string {
   return formatMoneyMinor(value, data.currency, data.formatLocale);
 }
 
-/** WinAnsi-safe text (base-14 Helvetica): anything it cannot encode becomes "?". */
-const WINANSI_EXTRA = new Set([
-  0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152,
-  0x017d, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a,
-  0x0153, 0x017e, 0x0178,
-]);
+/** Font faces shipped from the app origin (public/fonts, OFL 1.1). */
+const FONT_PATHS = {
+  regular: "/fonts/NotoSans-Regular.ttf",
+  bold: "/fonts/NotoSans-Bold.ttf",
+} as const;
 
-function safe(text: string): string {
-  return [...text]
-    .map((ch) => {
-      const cp = ch.codePointAt(0)!;
-      return (cp >= 0x20 && cp <= 0xff) || WINANSI_EXTRA.has(cp) ? ch : "?";
-    })
-    .join("");
+export interface PdfFonts {
+  readonly regular: Uint8Array;
+  readonly bold: Uint8Array;
+}
+
+async function fetchFont(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Font unavailable: ${url} (HTTP ${response.status})`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** Loads the bundled Noto Sans faces; the service worker caches them after first use. */
+export async function loadDefaultFonts(): Promise<PdfFonts> {
+  const [regular, bold] = await Promise.all([fetchFont(FONT_PATHS.regular), fetchFont(FONT_PATHS.bold)]);
+  return { regular, bold };
 }
 
 interface DrawState {
@@ -52,6 +75,11 @@ interface DrawState {
   page: PDFPage;
   readonly font: PDFFont;
   readonly bold: PDFFont;
+  readonly fontkitRegular: FontkitFont;
+  readonly fontkitBold: FontkitFont;
+  /** Every string drawn with each face — the ToUnicode coverage set. */
+  readonly drawnRegular: Set<string>;
+  readonly drawnBold: Set<string>;
   y: number;
   readonly draft: boolean;
   readonly pages: PDFPage[];
@@ -80,13 +108,14 @@ interface DrawOpts {
 }
 
 function draw(state: DrawState, text: string, opts: DrawOpts): void {
-  const font = opts.bold ? state.bold : state.font;
-  const content = safe(text);
+  const bold = opts.bold === true;
+  const font = bold ? state.bold : state.font;
+  (bold ? state.drawnBold : state.drawnRegular).add(text);
   let x = opts.x ?? MARGIN;
   if (opts.align === "right" && opts.width !== undefined) {
-    x = opts.x! + opts.width - font.widthOfTextAtSize(content, opts.size);
+    x = opts.x! + opts.width - font.widthOfTextAtSize(text, opts.size);
   }
-  state.page.drawText(content, { x, y: state.y, size: opts.size, font, color: opts.color ?? ink });
+  state.page.drawText(text, { x, y: state.y, size: opts.size, font, color: opts.color ?? ink });
 }
 
 function drawTableHeader(state: DrawState, headers: { text: string; width: number; align?: "left" | "right" | undefined }[]): void {
@@ -115,22 +144,116 @@ function columnX(headers: { width: number }[], header: { width: number }): numbe
 
 const COLUMNS = { label: 286, qty: 76, unit: 46, price: 92, amount: 64 };
 
+/** One code point as UTF-16BE hex (surrogate pairs for astral characters). */
+function utf16beHex(codePoint: number): string {
+  const units = codePoint > 0xffff
+    ? [0xd800 + ((codePoint - 0x10000) >> 10), 0xdc00 + ((codePoint - 0x10000) & 0x3ff)]
+    : [codePoint];
+  return units.map((u) => u.toString(16).padStart(4, "0")).join("").toUpperCase();
+}
+
+/** Identity-H companion CMap: extracted text maps back to Unicode (stage-3 PDF test). */
+function toUnicodeCMap(mapping: ReadonlyMap<number, string>): string {
+  const entries = [...mapping.entries()].sort((a, b) => a[0] - b[0]);
+  const blocks: string[] = [];
+  for (let i = 0; i < entries.length; i += 100) {
+    const chunk = entries.slice(i, i + 100);
+    blocks.push(
+      `${chunk.length} beginbfchar\n${chunk
+        .map(([gid, uni]) => `<${gid.toString(16).padStart(4, "0")}> <${uni}>`)
+        .join("\n")}\nendbfchar`,
+    );
+  }
+  return [
+    "/CIDInit /ProcSet findresource begin",
+    "12 dict begin",
+    "begincmap",
+    "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+    "/CMapName /Adobe-Identity-UCS def",
+    "/CMapType 2 def",
+    "1 begincodespacerange",
+    "<0000> <FFFF>",
+    "endcodespacerange",
+    ...blocks,
+    "endcmap",
+    "CMapName currentdict /CMap defineresource pop",
+    "end",
+    "end",
+  ].join("\n");
+}
+
+/**
+ * Subset embedder internals (pdf-lib): the subset renumbers glyphs, the
+ * content stream carries subset CIDs, and glyphIdMap maps the original
+ * fontkit glyph ids onto them.
+ */
+interface SubsetEmbedder {
+  readonly glyphIdMap: Map<number, number> | undefined;
+  readonly font: FontkitFont | undefined;
+}
+
+/**
+ * Attaches the built CMaps to both font dicts (embedded lazily by pdf-lib).
+ * PDF ToUnicode maps the codes used in the content stream — the subset CIDs
+ * — back to Unicode, so entries are keyed through the embedder's glyphIdMap.
+ */
+function attachToUnicode(state: DrawState): void {
+  const faces: [PDFFont, ReadonlySet<string>][] = [
+    [state.font, state.drawnRegular],
+    [state.bold, state.drawnBold],
+  ];
+  for (const [font, texts] of faces) {
+    // `embedder` is private in pdf-lib's typings; the subset embedder exposes
+    // the glyphIdMap and its own fontkit font, which this mapping depends on.
+    const embedder = (font as unknown as { embedder: SubsetEmbedder }).embedder;
+    const fontkitFont = embedder.font ?? state.fontkitRegular;
+    const glyphIdMap = embedder.glyphIdMap;
+    const cidToUnicode = new Map<number, string>();
+    for (const text of texts) {
+      for (const glyph of fontkitFont.layout(text).glyphs) {
+        const cid = glyphIdMap !== undefined ? glyphIdMap.get(glyph.id) : glyph.id;
+        if (cid === undefined || cid < 0 || glyph.codePoints.length === 0) continue;
+        cidToUnicode.set(cid, glyph.codePoints.map(utf16beHex).join(""));
+      }
+    }
+    const fontDict = state.doc.context.lookup(font.ref) as PDFDict;
+    const cmap = state.doc.context.flateStream(toUnicodeCMap(cidToUnicode));
+    fontDict.set(PDFName.of("ToUnicode"), state.doc.context.register(cmap));
+  }
+}
+
 /**
  * Renders the document and returns the serialized PDF bytes.
  * Pure with respect to its input: same data → same bytes.
  */
-export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Array> {
+export async function renderEstimatePdf(data: PdfEstimateData, fonts?: PdfFonts): Promise<Uint8Array> {
+  const fontBytes = fonts ?? (await loadDefaultFonts());
   const doc = await PDFDocument.create();
-  doc.setTitle("Estimate");
+  doc.registerFontkit(fontkit);
+  doc.setTitle(t("doc.typeEstimate"));
   doc.setProducer("SmetaMaster");
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const font = await doc.embedFont(fontBytes.regular, { subset: true });
+  const bold = await doc.embedFont(fontBytes.bold, { subset: true });
+  const fontkitRegular = fontkit.create(fontBytes.regular);
+  const fontkitBold = fontkit.create(fontBytes.bold);
 
-  const state: DrawState = { doc, page: undefined as unknown as PDFPage, font, bold, y: 0, draft: data.draft, pages: [] };
+  const state: DrawState = {
+    doc,
+    page: undefined as unknown as PDFPage,
+    font,
+    bold,
+    fontkitRegular,
+    fontkitBold,
+    drawnRegular: new Set(),
+    drawnBold: new Set(),
+    y: 0,
+    draft: data.draft,
+    pages: [],
+  };
   newPage(state);
 
   // Header block.
-  draw(state, "Estimate", { size: 20, bold: true, color: accent });
+  draw(state, t("doc.typeEstimate"), { size: 20, bold: true, color: accent });
   state.y -= 18;
 
   const headerLines: [string | null, boolean][] = [
@@ -138,7 +261,7 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
     [data.contractor.phone, data.contractor.phone !== ""],
     [data.contractor.email, data.contractor.email !== ""],
     [data.project.name, true],
-    [`Client: ${data.project.clientName}`, data.project.clientName !== null],
+    [`${t("projects.client")}: ${data.project.clientName}`, data.project.clientName !== null],
     [data.project.address, data.project.address !== null],
   ];
   for (const [text, show] of headerLines) {
@@ -160,11 +283,11 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
       draw(state, work.title, { size: 11, bold: true });
       state.y -= LINE;
       drawTableHeader(state, [
-        { text: "Description", width: COLUMNS.label },
-        { text: "Qty", width: COLUMNS.qty, align: "right" },
-        { text: "Unit", width: COLUMNS.unit },
-        { text: "Unit price", width: COLUMNS.price, align: "right" },
-        { text: "Amount", width: COLUMNS.amount, align: "right" },
+        { text: t("doc.itemName"), width: COLUMNS.label },
+        { text: t("doc.quantity"), width: COLUMNS.qty, align: "right" },
+        { text: t("pdf.unitColumn"), width: COLUMNS.unit },
+        { text: t("doc.price"), width: COLUMNS.price, align: "right" },
+        { text: t("doc.amount"), width: COLUMNS.amount, align: "right" },
       ]);
 
       for (const group of work.groups) {
@@ -188,12 +311,12 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
           state.y -= LINE - 2;
         }
         need(state, LINE);
-        draw(state, `${group.title} total`, { size: 9, bold: true, x: MARGIN + COLUMNS.label + COLUMNS.qty + COLUMNS.unit, width: COLUMNS.price + COLUMNS.amount, align: "left" });
+        draw(state, t("pdf.groupTotal", { name: group.title }), { size: 9, bold: true, x: MARGIN + COLUMNS.label + COLUMNS.qty + COLUMNS.unit, width: COLUMNS.price + COLUMNS.amount, align: "left" });
         draw(state, fmtMoney(data, group.totalMinor), { size: 9, bold: true, x: MARGIN + COLUMNS.label + COLUMNS.qty + COLUMNS.unit + COLUMNS.price, width: COLUMNS.amount, align: "right" });
         state.y -= LINE;
       }
       need(state, LINE);
-      draw(state, `${work.title} — total`, { size: 10, bold: true });
+      draw(state, t("pdf.workTotal", { name: work.title }), { size: 10, bold: true });
       draw(state, fmtMoney(data, work.totalMinor), { size: 10, bold: true, x: MARGIN + CONTENT_W - COLUMNS.amount, width: COLUMNS.amount, align: "right" });
       state.y -= LINE;
     }
@@ -208,35 +331,32 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
     draw(state, fmtMoney(data, group.totalMinor), { size: 9, color: muted, x: MARGIN + CONTENT_W - COLUMNS.amount, width: COLUMNS.amount, align: "right" });
     state.y -= LINE - 2;
   }
-  drawTotalRow(state, "Subtotal", fmtMoney(data, data.subtotalMinor), false);
-  if (data.markupMinor !== 0n) drawTotalRow(state, "Markup", fmtMoney(data, data.markupMinor), false);
-  if (data.discountMinor !== 0n) drawTotalRow(state, "Discount", `-${fmtMoney(data, data.discountMinor)}`, false);
+  drawTotalRow(state, t("doc.subtotal"), fmtMoney(data, data.subtotalMinor), false);
+  if (data.markupMinor !== 0n) drawTotalRow(state, t("result.markup"), fmtMoney(data, data.markupMinor), false);
+  if (data.discountMinor !== 0n) drawTotalRow(state, t("result.discount"), `-${fmtMoney(data, data.discountMinor)}`, false);
 
   // Tax (§6.2): the localized name; the total adds tax only for EXCLUSIVE.
   if (data.taxMode !== "NONE" && data.docNetMinor !== null) {
-    drawTotalRow(state, "Total (before tax)", fmtMoney(data, data.docNetMinor), false);
+    drawTotalRow(state, t("pdf.totalBeforeTax"), fmtMoney(data, data.docNetMinor), false);
     drawTotalRow(
       state,
-      data.taxIncluded ? `${data.taxLabel} (${data.currency}, incl.)` : data.taxLabel,
+      data.taxIncluded
+        ? `${data.taxLabel} (${data.currency}, ${t("doc.taxInclusiveSuffix")})`
+        : data.taxLabel,
       data.taxMinor === null ? "—" : fmtMoney(data, data.taxMinor),
       false,
     );
     if (data.taxMinor === null) {
-      drawTotalRow(state, "Tax incomplete — rate missing", "—", true);
+      drawTotalRow(state, t("tax.incomplete"), "—", true);
       need(state, LINE);
     }
   }
 
   if (data.totalMinor === null) {
-    drawTotalRow(state, "Known part", fmtMoney(data, data.knownPartMinor), true);
-    drawTotalRow(
-      state,
-      `${data.unevaluatedLines} line(s) without a price`,
-      "—",
-      true,
-    );
+    drawTotalRow(state, t("result.knownPart"), fmtMoney(data, data.knownPartMinor), true);
+    drawTotalRow(state, t("estimate.unevaluated", { count: data.unevaluatedLines }), "—", true);
   } else {
-    drawTotalRow(state, "Total", fmtMoney(data, data.totalMinor), true);
+    drawTotalRow(state, t("doc.totalRow"), fmtMoney(data, data.totalMinor), true);
   }
 
   // Draft reasons are printed, never hidden (§9.2, N-04).
@@ -251,8 +371,10 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
 
   // Page numbers after pagination is known.
   state.pages.forEach((page, i) => {
-    page.drawText(safe(`Page ${i + 1} of ${state.pages.length}`), {
-      x: PAGE_W - MARGIN - font.widthOfTextAtSize(`Page ${i + 1} of ${state.pages.length}`, 8),
+    const label = t("doc.pageOf", { page: i + 1, pages: state.pages.length });
+    state.drawnRegular.add(label);
+    page.drawText(label, {
+      x: PAGE_W - MARGIN - font.widthOfTextAtSize(label, 8),
       y: 36,
       size: 8,
       font,
@@ -260,7 +382,13 @@ export async function renderEstimatePdf(data: PdfEstimateData): Promise<Uint8Arr
     });
   });
 
-  return doc.save();
+  // pdf-lib embeds custom fonts lazily: flush materializes the font dicts so
+  // the ToUnicode CMaps can be attached before the single serializing save.
+  // useObjectStreams: false keeps every object plain — font dicts (and the
+  // attached CMaps) stay readable by any processor and by the text-layer test.
+  await doc.flush();
+  attachToUnicode(state);
+  return doc.save({ useObjectStreams: false });
 }
 
 function drawTotalRow(state: DrawState, label: string, value: string, strong: boolean): void {
@@ -271,6 +399,6 @@ function drawTotalRow(state: DrawState, label: string, value: string, strong: bo
 }
 
 function drawDraftBanner(state: DrawState): void {
-  draw(state, "DRAFT — preliminary estimate, not a final quote", { size: 11, bold: true, color: draftRed });
+  draw(state, t("pdf.draft"), { size: 11, bold: true, color: draftRed });
   state.y -= LINE + 4;
 }

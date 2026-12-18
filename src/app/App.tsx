@@ -3,7 +3,7 @@
  * renders core output; no numbers are computed here.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ProjectScreen } from "./screens/ProjectScreen";
 import { RoomScreen } from "./screens/RoomScreen";
@@ -12,7 +12,7 @@ import { PdfScreen } from "./screens/PdfScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useRoute } from "./router";
-import { t } from "../i18n/en-US";
+import { t, getUiLocale, subscribeUiLocale } from "../i18n";
 import { applyUpdate, onUpdateAvailable } from "./pwa";
 
 /** §9.1: a ready service-worker update surfaces as a notice, never auto-applies. */
@@ -31,6 +31,9 @@ function UpdateNotice() {
 }
 
 export function App() {
+  // Re-render the whole tree when the UI language changes (runtime switch,
+  // no reload; REG-T-US keeps region out of this decision).
+  useSyncExternalStore(subscribeUiLocale, getUiLocale);
   const route = useRoute();
   const screen = (() => {
     switch (route.name) {

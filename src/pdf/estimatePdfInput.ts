@@ -4,7 +4,7 @@
  * the screen showed (parseSnapshot output) — the same numbers, no drift.
  */
 
-import { enUS, t, GROUP_LABEL_KEYS, type MessageKey } from "../i18n/en-US";
+import { enUS, t, GROUP_LABEL_KEYS, type MessageKey } from "../i18n";
 import {
   estimateFromRecords,
   formatMinor,

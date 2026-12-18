@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { t } from "../../i18n/en-US";
+import { t, setUiLocale } from "../../i18n";
 import {
   loadAppSettings,
   loadProfile,
@@ -146,7 +146,13 @@ export function SettingsScreen() {
           <span className="field-label">{t("settings.language")}</span>
           <select
             value={appSettings.uiLanguage}
-            onChange={(e) => setAppSettings({ ...appSettings, uiLanguage: e.target.value as AppSettingsData["uiLanguage"] })}
+            onChange={(e) => {
+              const uiLanguage = e.target.value as AppSettingsData["uiLanguage"];
+              setAppSettings({ ...appSettings, uiLanguage });
+              // Applies immediately, without a reload; the choice is persisted
+              // with the app settings below and restored at boot.
+              setUiLocale(uiLanguage);
+            }}
           >
             {UI_LANGUAGES.map((lang) => (
               <option key={lang.locale} value={lang.locale}>
@@ -162,7 +168,7 @@ export function SettingsScreen() {
       <section>
         <h2>{t("settings.region")}</h2>
         <p>
-          {appSettings.region} · {t("currency.label")}: {REGION_REGISTRY[appSettings.region].currency} · {REGION_REGISTRY[appSettings.region].defaultUnitSystem === "metric" ? "metric" : "imperial"}
+          {appSettings.region} · {t("currency.label")}: {REGION_REGISTRY[appSettings.region].currency} · {REGION_REGISTRY[appSettings.region].defaultUnitSystem === "metric" ? t("settings.metric") : t("settings.imperial")}
         </p>
         <p className="muted">{online ? t("settings.online") : t("settings.offline")}</p>
         <p className="warning">{t("settings.offlineNote")}</p>

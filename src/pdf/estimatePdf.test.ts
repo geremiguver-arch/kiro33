@@ -7,13 +7,21 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { DEFAULT_PLASTER_PARAMS, type PriceMap } from "../app/model/workflow";
 import { estimateFromRecords, formatMinor } from "../app/model/workflow";
 import { serializeSnapshot } from "../app/model/snapshot";
 import type { OpeningGroupData, RoomRecord, WorkRecord } from "../data/db";
 import { PDF_LABELER, workPdfInput } from "./estimatePdfInput";
 import { buildEstimatePdfData, type BuildPdfDataInput } from "./estimatePdfData";
-import { renderEstimatePdf } from "./render";
+import { renderEstimatePdf, type PdfFonts } from "./render";
+
+// The renderer embeds Noto Sans since stage 3; node tests load the same
+// bundled faces from public/fonts instead of fetching them from the origin.
+const TEST_FONTS: PdfFonts = {
+  regular: new Uint8Array(readFileSync(new URL("../../public/fonts/NotoSans-Regular.ttf", import.meta.url))),
+  bold: new Uint8Array(readFileSync(new URL("../../public/fonts/NotoSans-Bold.ttf", import.meta.url))),
+};
 
 const PRICES: PriceMap = new Map([
   ["plaster-mix-bag", 2550],
@@ -207,7 +215,7 @@ describe("PDF rendering (pdf-lib, US Letter)", () => {
     const room = usRoom();
     const work = workRecord(room, { ...DEFAULT_PLASTER_PARAMS, workUuid: "work-1" });
     const data = buildData([{ roomName: room.name, works: [workPdfInput(room, work, PRICES)] }]);
-    const bytes = await renderEstimatePdf(data);
+    const bytes = await renderEstimatePdf(data, TEST_FONTS);
 
     expect(bytes.length).toBeGreaterThan(1000);
     const text = new TextDecoder("latin1").decode(bytes);
@@ -229,7 +237,7 @@ describe("PDF rendering (pdf-lib, US Letter)", () => {
       works: [workPdfInput(room, work, PRICES)],
     }));
     const data = buildData(many);
-    const bytes = await renderEstimatePdf(data);
+    const bytes = await renderEstimatePdf(data, TEST_FONTS);
 
     const { PDFDocument } = await import("pdf-lib");
     const doc = await PDFDocument.load(bytes);
