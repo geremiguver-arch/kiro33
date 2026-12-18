@@ -1,0 +1,49 @@
+/**
+ * US regional defaults and demo data (TZ F-14, GEO-02).
+ * Demo values are placeholders, never building norms; prices are demo-priced
+ * and flagged as such in the UI.
+ */
+
+import { fromDecimalString, fromInt, type Rat } from "../core/rational";
+import { lengthToM, massToKg } from "../core/units";
+
+export const REGION_US = {
+  region: "US",
+  currency: "USD",
+  minorUnits: 2,
+  unitSystem: "imperial",
+  formatLocale: "en-US",
+  /** No tax engine in stage 1: sales tax is out of scope of the core. */
+  taxType: "SALES_TAX",
+} as const;
+
+/** US demo door: 36 × 80 in (GEO-02). */
+export const US_DOOR = { widthIn: fromInt(36n), heightIn: fromInt(80n) } as const;
+/** US demo window: 48 × 36 in (GEO-02). */
+export const US_WINDOW = { widthIn: fromInt(48n), heightIn: fromInt(36n) } as const;
+
+export function usDoorWidthM(): Rat {
+  return lengthToM(US_DOOR.widthIn, "in").si;
+}
+
+export function usDoorHeightM(): Rat {
+  return lengthToM(US_DOOR.heightIn, "in").si;
+}
+
+export function usWindowWidthM(): Rat {
+  return lengthToM(US_WINDOW.widthIn, "in").si;
+}
+
+export function usWindowHeightM(): Rat {
+  return lengthToM(US_WINDOW.heightIn, "in").si;
+}
+
+/** US demo mix bag: 50 lb (F-14 catalog packaging). */
+export function usBagKg(): Rat {
+  return massToKg(fromDecimalString("50"), "lb").si;
+}
+
+/** Demo consumption for the US-01 scenario: 8 lb/(sq ft·in) — a test norm, not a standard. */
+export function usDemoQLbPerFt2PerIn(): Rat {
+  return fromDecimalString("8");
+}
