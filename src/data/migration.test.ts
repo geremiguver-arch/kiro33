@@ -1,5 +1,5 @@
 /**
- * Dexie v3 → v4 migration (v2.3.4): a legacy database (pre-GEO-02 flag, no
+ * Dexie v3 → v4 migration (v2): a legacy database (pre-GEO-02 flag, no
  * project status) upgrades in place — opening groups get the explicit
  * `confirmedOutsidePanorama` (false), projects get `status: "PRELIMINARY"`.
  * Runs against fake-indexeddb with a real v3 database seeded BEFORE the app
@@ -27,7 +27,7 @@ const LEGACY_PROJECT = {
   taxMode: "NONE",
   taxRatePct: null,
   regionProfileVersion: "1.0.0",
-  // No `status` field — pre-v2.3.4 shape.
+  // No `status` field — pre-v2 shape.
 };
 
 const LEGACY_ROOM = {
@@ -40,7 +40,7 @@ const LEGACY_ROOM = {
   widthFt: "10",
   heightFt: "8",
   panoramicWalls: ["L1"],
-  // No `confirmedOutsidePanorama` field — pre-v2.3.4 shape.
+  // No `confirmedOutsidePanorama` field — pre-v2 shape.
   openingGroups: [{ id: "g1", kind: "door", count: 1, widthIn: "36", heightIn: "80", wallId: null }],
   comment: null,
 };
@@ -62,7 +62,7 @@ async function seedLegacyV3Database(): Promise<void> {
   v3.close();
 }
 
-describe("Dexie v3 → v4 migration (v2.3.4)", () => {
+describe("Dexie v3 → v4 migration (v2)", () => {
   let db!: (typeof import("./db"))["db"];
 
   beforeAll(async () => {

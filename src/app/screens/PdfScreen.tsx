@@ -48,7 +48,7 @@ export function PdfScreen({ projectId }: { projectId: string }) {
           currency: project.currency,
           formatLocale: project.formatLocale,
           taxLabel,
-          // A confirmed estimate lifts the Draft mark (v2.3.4, §9.2).
+          // A confirmed estimate lifts the Draft mark (v2, §9.2).
           estimateConfirmed: project.status === "CONFIRMED",
         });
         setDraft(data.draft);

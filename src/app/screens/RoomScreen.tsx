@@ -116,7 +116,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   const addOpeningGroup = (kind: "door" | "window"): void => {
     // Demo opening sizes per region profile (GEO-02): US 36×80/48×36 in,
     // metric regions 0.90×2.10 m / 2.00×1.50 m.
-    // GEO-02 (v2.3.4): with a panorama present the user is asked right away
+    // GEO-02 (v2): with a panorama present the user is asked right away
     // whether the unassigned opening sits outside it; the answer persists on
     // the group and can be changed later in the group editor.
     const confirmedOutsidePanorama =

@@ -5,12 +5,12 @@ measure rooms, calculate plastering and tiling, hand the client an
 estimate PDF — with no server, no accounts and no cloud sync. All data
 stays on the device (IndexedDB via Dexie).
 
-Scope (release 2.3.4): regions US/UA/RU/PL with their currencies
+Scope (release 2): regions US/UA/RU/PL with their currencies
 (USD/UAH/RUB/PLN), unit systems and tax models (US sales tax, VAT for
 UA/RU/PL); UI languages en-US/es/ru/pl, independent of the project
 region; localized on-device PDF with the embedded Noto Sans font;
 backup export/import with add-copies mode and preview; full offline
-precache. Version 2.3.4 is shown in Settings.
+precache. Version 2 is shown in Settings.
 
 ## Run
 

@@ -135,7 +135,7 @@ export interface BuildPdfDataInput {
   /** Localized tax name (§6.2: PDF/UI show the localized tax name). */
   readonly taxLabel: string;
   /**
-   * True when the project estimate status is CONFIRMED (v2.3.4): the user
+   * True when the project estimate status is CONFIRMED (v2): the user
    * has completed the review checklist, so warnings were consciously
    * accepted and the document is no longer marked as a draft (§9.2).
    */

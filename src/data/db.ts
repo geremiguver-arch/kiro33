@@ -19,7 +19,7 @@
  * gain optional metric dimension fields (project unit system "metric");
  * the imperial fields stay untouched, so no room data migrates.
  *
- * Version 4 (v2.3.4 UX fixes): GEO-02 completion — opening groups gain the
+ * Version 4 (v2 UX fixes): GEO-02 completion — opening groups gain the
  * persisted `confirmedOutsidePanorama` flag (backfilled false), and projects
  * gain the estimate `status` (PRELIMINARY | CONFIRMED), backfilled to the
  * pre-existing behavior PRELIMINARY. Non-indexed fields only, so no store
@@ -56,7 +56,7 @@ export interface ProjectRecord {
   /** Document rate, field value 0..100 as decimal string; null = not set. */
   taxRatePct: string | null;
   regionProfileVersion: string;
-  /** Explicit review state (v2.3.4): only a user action flips it to CONFIRMED. */
+  /** Explicit review state (v2): only a user action flips it to CONFIRMED. */
   status: ProjectStatus;
 }
 
@@ -193,7 +193,7 @@ export class SmetaMasterDb extends Dexie {
           if (project["regionProfileVersion"] === undefined) project["regionProfileVersion"] = "1.0.0";
         });
       });
-    // v4 (v2.3.4): GEO-02 confirmation flag on opening groups and the
+    // v4 (v2): GEO-02 confirmation flag on opening groups and the
     // explicit project estimate status. Non-indexed fields — upgrade only.
     this.version(4)
       .stores({

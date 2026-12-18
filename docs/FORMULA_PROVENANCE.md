@@ -66,7 +66,7 @@ itself allows this: «Если какой-то пункт таблицы §13.2 
 | 41 | prisma/schema.prisma model — «Только как образец» | `prisma/schema.prisma` | — | Use as model (already satisfied) | CatalogItem fields (name/unit/unitPrice/category/isArchived) map onto priceList + workRates (§7.2); no separate clients table (contacts in projects) — the existing schema already follows this | `repo.test.ts`, `backup.test.ts` |
 | 42 | duplicate/restore/trash — «Только как образец» | `app/api/quotes/[quoteId]/duplicate` | `src/data/repo.ts` duplicateProject (existing) | Use as model (already satisfied) | Copy rules (new id, fresh rev 0, PRELIMINARY status, no history) already implemented in duplicateProject; trash only if approved — not built | `repo.test.ts › duplicate…` |
 | 43 | email/auth/billing/admin/prisma/Docker — «Не брать» | — | — | Reject (per §13.2) | Server, registration, emails, tariffs, limits and payment are excluded by §1 | — |
-| 44 | Release 2.3.4 finalization (stage 5) | — (no new donor formula) | — | — | — | — | — | Record | package.json version 2.3.4; the version is shown in Settings via the typed key `settings.version` (en-US base + es/ru/pl, I18N-T01 completeness applies); the value is imported from package.json (resolveJsonModule) — one source of truth, no build-time define. Full suite 307/307; acceptance table per APP_REVIEW.md closed in the release PR | `locales.test.ts` (I18N-T01 covers the new key), `SettingsScreen.tsx` |
+| 44 | Release 2 finalization (stage 5) | — (no new donor formula) | — | — | — | — | — | Record | package.json version 2; the version is shown in Settings via the typed key `settings.version` (en-US base + es/ru/pl, I18N-T01 completeness applies); the value is imported from package.json (resolveJsonModule) — one source of truth, no build-time define. Full suite 307/307; acceptance table per APP_REVIEW.md closed in the release PR | `locales.test.ts` (I18N-T01 covers the new key), `SettingsScreen.tsx` |
 
 ## License notes
 
@@ -85,7 +85,7 @@ itself allows this: «Если какой-то пункт таблицы §13.2 
   restrictions per TZ §13.2. Donor revision: quickquote-mvp-10.zip,
   18.12.2026 (package.json version 0.1.0 in the transferred archive).
   Stage-1 entries #1, #2, #5 are adapted algorithmic ports. Stage 2
-  (v2.3.4) executes the §13.2 transfer table — see entries #23+ below.
+  (v2) executes the §13.2 transfer table — see entries #23+ below.
   No third-party license obligations attach to this code.
 - **OpenConstructionERP** — AGPL-3.0: no code copied, ideas only.
 - **Building_Calculator** — license not stated: no code copied, ideas only.

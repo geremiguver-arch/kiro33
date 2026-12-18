@@ -162,11 +162,11 @@ describe("repo: cascade delete and duplication", () => {
 });
 
 // ---------------------------------------------------------------------------
-// v2.3.4: GEO-02 confirmation flag — persistence, duplication, backup — and
+// v2: GEO-02 confirmation flag — persistence, duplication, backup — and
 // the all-works room result invariant (saved ⇒ visible ⇒ in the project PDF).
 // ---------------------------------------------------------------------------
 
-describe("repo: GEO-02 confirmation flag (v2.3.4)", () => {
+describe("repo: GEO-02 confirmation flag (v2)", () => {
   async function seedPanoRoom(): Promise<{ projectUuid: string; room: RoomRecord }> {
     const projectUuid = await createProject("Pano house", null);
     const room = demoRoom(projectUuid);
@@ -198,7 +198,7 @@ describe("repo: GEO-02 confirmation flag (v2.3.4)", () => {
   });
 });
 
-describe("repo: all works of a room reach the result and the project PDF (v2.3.4)", () => {
+describe("repo: all works of a room reach the result and the project PDF (v2)", () => {
   it("a room with plaster AND tile work keeps both in worksOfRoom and the project PDF", async () => {
     const { projectUuid, room } = await seedProjectWithRoom();
     await saveRoomWithWorks({
@@ -220,7 +220,7 @@ describe("repo: all works of a room reach the result and the project PDF (v2.3.4
   });
 });
 
-describe("repo: estimate confirmation status (v2.3.4)", () => {
+describe("repo: estimate confirmation status (v2)", () => {
   it("a project starts PRELIMINARY and only an explicit action confirms it", async () => {
     const { projectUuid } = await seedProjectWithRoom();
     expect((await db.projects.get(projectUuid))?.status).toBe("PRELIMINARY");

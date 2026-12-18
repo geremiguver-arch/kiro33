@@ -1,7 +1,7 @@
 {
   "name": "smetamaster",
   "private": true,
-  "version": "2.3.4",
+  "version": "2",
   "type": "module",
   "description": "SmetaMaster — offline-first construction estimate PWA (MVP stage 1: core)",
   "scripts": {

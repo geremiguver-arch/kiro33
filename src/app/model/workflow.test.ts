@@ -172,7 +172,7 @@ describe("workflow: F-11 manual edits", () => {
 });
 
 // ---------------------------------------------------------------------------
-// GEO-02 (v2.3.4): the persisted confirmation of unassigned openings outside
+// GEO-02 (v2): the persisted confirmation of unassigned openings outside
 // the panorama reaches the core and clears the preliminary flag.
 // ---------------------------------------------------------------------------
 
@@ -207,7 +207,7 @@ describe("GEO-02: unassigned openings outside the panorama", () => {
     expect(geometry.warnings.some((w) => w.code === "UNASSIGNED_OPENINGS_WITH_PANORAMA")).toBe(false);
   });
 
-  it("an absent flag behaves as unconfirmed (pre-v2.3.4 records)", () => {
+  it("an absent flag behaves as unconfirmed (pre-v2 records)", () => {
     const group = { ...door } as OpeningGroupData;
     delete group.confirmedOutsidePanorama;
     const geometry = computeRoomSummary(panoRoom(group), "imperial");

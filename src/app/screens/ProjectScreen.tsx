@@ -102,7 +102,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const profile = regionProfile(project.region);
   const currentTaxRatePct = project.taxRatePct;
 
-  // Confirmation checklist (v2.3.4): rooms filled, warnings resolved or
+  // Confirmation checklist (v2): rooms filled, warnings resolved or
   // consciously accepted. Only then can the estimate leave PRELIMINARY.
   const pendingRooms = rows.filter((row) => !row.filled).length;
   const warningCount = rows.reduce((acc, row) => acc + row.warningCount, 0);
