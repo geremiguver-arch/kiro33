@@ -32,7 +32,16 @@ import {
 } from "../../data/backup";
 import { loadLastBackupExportAt, markBackupExported, TRASH_RETENTION_DAYS } from "../../data/repo";
 import { readStorageStatus, type StorageEstimateStatus } from "../../data/persist";
-import { BackupCryptoError, decryptBackupJson, encryptBackupJson, isEncryptedBackupJson } from "../../core/backup-crypto";
+import {
+  BackupCryptoError,
+  decryptBackupJson,
+  encryptBackupJson,
+  exportPasswordMeetsMinLength,
+  exportPasswordStrength,
+  isEncryptedBackupJson,
+  MIN_EXPORT_PASSWORD_LENGTH,
+  type ExportPasswordStrength,
+} from "../../core/backup-crypto";
 import { formatBytes } from "../model/format";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
@@ -68,6 +77,13 @@ function backupErrorNote(error: unknown): string {
   }
 }
 
+/** Live strength indicator (v4): weak/medium/strong while typing the password. */
+const STRENGTH_KEYS: Record<ExportPasswordStrength, "backup.strengthWeak" | "backup.strengthMedium" | "backup.strengthStrong"> = {
+  weak: "backup.strengthWeak",
+  medium: "backup.strengthMedium",
+  strong: "backup.strengthStrong",
+};
+
 export function SettingsScreen() {
   const [profile, setProfile] = useState<ContractorProfileData | null>(null);
   const [appSettings, setAppSettings] = useState<AppSettingsData | null>(null);
@@ -84,6 +100,9 @@ export function SettingsScreen() {
   const [storageStatus, setStorageStatus] = useState<StorageEstimateStatus | null>(null);
   const [backupDays, setBackupDays] = useState<number | null | undefined>(undefined);
   const [exportPassword, setExportPassword] = useState("");
+  // v4: the confirmation field, minimum length and the strength indicator
+  // close the follow-up review gaps on the export dialog.
+  const [exportPasswordConfirm, setExportPasswordConfirm] = useState("");
   const [encryptedJson, setEncryptedJson] = useState<string | null>(null);
   const [importPassword, setImportPassword] = useState("");
   const [decrypting, setDecrypting] = useState(false);
@@ -145,11 +164,22 @@ export function SettingsScreen() {
   function exportBackupFile(): void {
     void (async () => {
       setBackupNote(null);
+      // v4 export-password gate: a too-short password or a mismatched
+      // confirmation blocks the export with a localized error before any
+      // crypto runs. Empty password stays the plain-JSON path.
+      if (exportPassword !== "" && !exportPasswordMeetsMinLength(exportPassword)) {
+        setBackupNote(t("backup.exportPasswordTooShort", { min: MIN_EXPORT_PASSWORD_LENGTH }));
+        return;
+      }
+      if (exportPassword !== exportPasswordConfirm) {
+        setBackupNote(t("backup.exportPasswordMismatch"));
+        return;
+      }
       try {
         const backup = await exportBackup();
         const plain = backupToJson(backup);
-        // Optional password (v3): with one set, the file ships as an
-        // AES-GCM-PBKDF2 envelope; without one it stays the plain JSON.
+        // Optional password: with one set, the file ships as an
+        // AES-GCM-PBKDF2 envelope (v2); without one it stays plain JSON.
         const bytes = new TextEncoder().encode(
           exportPassword === "" ? plain : await encryptBackupJson(plain, exportPassword),
         );
@@ -371,9 +401,36 @@ export function SettingsScreen() {
             autoComplete="new-password"
           />
         </label>
+        {exportPassword !== "" && (
+          <p className="muted" role="status">
+            {t(STRENGTH_KEYS[exportPasswordStrength(exportPassword)])}
+          </p>
+        )}
+        {exportPassword !== "" && !exportPasswordMeetsMinLength(exportPassword) && (
+          <p className="field-error">{t("backup.exportPasswordTooShort", { min: MIN_EXPORT_PASSWORD_LENGTH })}</p>
+        )}
+        {exportPassword !== "" && (
+          <label className="field">
+            <span className="field-label">{t("backup.exportPasswordRepeat")}</span>
+            <input
+              type="password"
+              value={exportPasswordConfirm}
+              onChange={(e) => setExportPasswordConfirm(e.target.value)}
+              autoComplete="new-password"
+            />
+            {exportPasswordConfirm !== "" && exportPassword !== exportPasswordConfirm && (
+              <span className="field-error">{t("backup.exportPasswordMismatch")}</span>
+            )}
+          </label>
+        )}
         <p className="warning">{t("backup.passwordWarning")}</p>
         <div className="row-actions">
-          <Button onClick={exportBackupFile}>{t("backup.export")}</Button>
+          <Button
+            disabled={exportPassword !== "" && (!exportPasswordMeetsMinLength(exportPassword) || exportPassword !== exportPasswordConfirm)}
+            onClick={exportBackupFile}
+          >
+            {t("backup.export")}
+          </Button>
           <Button kind="secondary" disabled={importing} onClick={() => importInput.current?.click()}>
             {importing ? t("backup.importing") : t("backup.import")}
           </Button>
