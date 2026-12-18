@@ -24,6 +24,12 @@
  * gain the estimate `status` (PRELIMINARY | CONFIRMED), backfilled to the
  * pre-existing behavior PRELIMINARY. Non-indexed fields only, so no store
  * shape changes and no room/work data moves.
+ *
+ * Version 5 (v3 stage 1, data safety): soft delete — projects, rooms and
+ * works gain the optional `deletedAt` timestamp (absent = alive). The trash
+ * keeps records for 30 days before a hard purge. Non-indexed field, so no
+ * store shape change and no upgrade pass is needed: legacy records without
+ * the field read as alive.
  */
 
 import Dexie, { type Table } from "dexie";
@@ -58,6 +64,8 @@ export interface ProjectRecord {
   regionProfileVersion: string;
   /** Explicit review state (v2): only a user action flips it to CONFIRMED. */
   status: ProjectStatus;
+  /** Soft delete (v5): set while the record sits in the trash; absent = alive. */
+  deletedAt?: string;
 }
 
 export interface OpeningGroupData {
@@ -95,6 +103,8 @@ export interface RoomRecord {
   panoramicWalls: string[]; // WallId[]
   openingGroups: OpeningGroupData[];
   comment: string | null;
+  /** Soft delete (v5): set while the record sits in the trash; absent = alive. */
+  deletedAt?: string;
 }
 
 /** Manual edits (F-11): stable slotKey within the work. */
@@ -130,6 +140,8 @@ export interface WorkRecord {
   /** Atomic recalc result snapshot (F-12): JSON of lines + summary + errors. */
   resultJson: string | null;
   order: number;
+  /** Soft delete (v5): set while the record sits in the trash; absent = alive. */
+  deletedAt?: string;
 }
 
 export interface PriceItemRecord {
@@ -223,6 +235,16 @@ export class SmetaMasterDb extends Dexie {
             if (project["status"] === undefined) project["status"] = "PRELIMINARY";
           });
       });
+    // v5 (v3 stage 1): soft delete. `deletedAt` is non-indexed on projects,
+    // rooms and works — the store shape is unchanged, so an upgrade pass is
+    // unnecessary: records without the field read as alive.
+    this.version(5).stores({
+      projects: "uuid, updatedAt, name",
+      rooms: "uuid, projectUuid, order",
+      works: "uuid, projectUuid, order, roomUuids",
+      priceList: "id",
+      settings: "key",
+    });
   }
 }
 

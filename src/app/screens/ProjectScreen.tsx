@@ -8,12 +8,13 @@ import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { db, type ProjectRecord, type RoomRecord } from "../../data/db";
 import {
-  deleteProjectCascade,
   duplicateProject,
   loadPriceMap,
   loadProjectData,
   renameProject,
   setProjectStatus,
+  trashProject,
+  trashRoom,
   uuid,
 } from "../../data/repo";
 import { regionProfile } from "../../data/regions";
@@ -180,12 +181,9 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   }
 
   async function deleteRoom(roomUuid: string): Promise<void> {
-    const works = await db.works.where("roomUuids").equals(roomUuid).toArray();
-    // One transaction: a room and its works are never left half-deleted (§10).
-    await db.transaction("rw", db.rooms, db.works, async () => {
-      await db.rooms.delete(roomUuid);
-      await db.works.bulkDelete(works.map((w) => w.uuid));
-    });
+    // v3: soft delete — the room and its works move to the trash and stay
+    // restorable from Settings → Trash.
+    await trashRoom(projectId, roomUuid);
     setConfirmDeleteRoom(null);
     await refresh();
   }
@@ -243,11 +241,11 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           </Button>
           {confirmDelete ? (
             <>
-              <span className="confirm-text">{t("projects.deleteConfirm")}</span>
+              <span className="confirm-text">{t("projects.moveToTrashConfirm")}</span>
               <Button
                 kind="danger"
                 onClick={() => {
-                  void deleteProjectCascade(projectId).then(() => {
+                  void trashProject(projectId).then(() => {
                     location.hash = "#/";
                   });
                 }}

@@ -18,7 +18,8 @@ import {
 import { REGION_IDS, REGION_REGISTRY, UI_LANGUAGES } from "../../data/regions";
 import {
   BackupError,
-  backupBytes,
+  backupToJson,
+  daysSinceExport,
   exportBackup,
   importBackup,
   importBackupAdditive,
@@ -29,6 +30,10 @@ import {
   type BackupIntegrityIssueKind,
   type BackupPreview,
 } from "../../data/backup";
+import { loadLastBackupExportAt, markBackupExported, TRASH_RETENTION_DAYS } from "../../data/repo";
+import { readStorageStatus, type StorageEstimateStatus } from "../../data/persist";
+import { BackupCryptoError, decryptBackupJson, encryptBackupJson, isEncryptedBackupJson } from "../../core/backup-crypto";
+import { formatBytes } from "../model/format";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
 import { BottomNav, Button, SaveStatusBadge, TextField, type SaveStatus } from "../components";
@@ -75,11 +80,20 @@ export function SettingsScreen() {
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<{ backup: BackupFile; info: BackupPreview } | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  // v3: storage status, last-export reminder and the optional export password.
+  const [storageStatus, setStorageStatus] = useState<StorageEstimateStatus | null>(null);
+  const [backupDays, setBackupDays] = useState<number | null | undefined>(undefined);
+  const [exportPassword, setExportPassword] = useState("");
+  const [encryptedJson, setEncryptedJson] = useState<string | null>(null);
+  const [importPassword, setImportPassword] = useState("");
+  const [decrypting, setDecrypting] = useState(false);
 
   useEffect(() => {
     void loadProfile().then(setProfile);
     void loadAppSettings().then(setAppSettings);
     void offlineReadiness().then(setReadiness);
+    void readStorageStatus().then(setStorageStatus);
+    void loadLastBackupExportAt().then((lastExport) => setBackupDays(daysSinceExport(lastExport, new Date())));
     // OFF-01: the indicator flips to ready as soon as the worker finishes
     // precaching, without waiting for the next visit.
     const offPrecache = onPrecacheComplete(() => setReadiness("ready"));
@@ -128,20 +142,66 @@ export function SettingsScreen() {
 
   function exportBackupFile(): void {
     void (async () => {
-      const backup = await exportBackup();
-      downloadJson(backupBytes(backup), `smetamaster-backup-${backup.exportedAt.slice(0, 10)}.json`);
-      setBackupNote(t("pdf.downloaded"));
+      setBackupNote(null);
+      try {
+        const backup = await exportBackup();
+        const plain = backupToJson(backup);
+        // Optional password (v3): with one set, the file ships as an
+        // AES-GCM-PBKDF2 envelope; without one it stays the plain JSON.
+        const bytes = new TextEncoder().encode(
+          exportPassword === "" ? plain : await encryptBackupJson(plain, exportPassword),
+        );
+        downloadJson(bytes, `smetamaster-backup-${backup.exportedAt.slice(0, 10)}.json`);
+        // Reminder (v3): the date of the last SUCCESSFUL export lives in Dexie.
+        await markBackupExported();
+        setBackupDays(0);
+        setBackupNote(exportPassword === "" ? t("pdf.downloaded") : t("backup.exportEncrypted"));
+      } catch {
+        // The backup was built locally; a failure here means the environment
+        // refused the crypto or download step, not a user-facing condition.
+        setBackupNote(t("backup.errorInvalid"));
+      }
     })();
   }
 
-  async function openBackupPreview(file: File): Promise<void> {
+  async function openBackupPreview(rawJson: string, sizeBytes: number): Promise<void> {
     setBackupNote(null);
+    setEncryptedJson(null);
+    setImportPassword("");
     try {
-      if (file.size > MAX_BACKUP_FILE_BYTES) throw new BackupError("FILE_TOO_LARGE", `file is ${file.size} bytes`);
-      const backup = parseBackupJson(await file.text());
+      if (sizeBytes > MAX_BACKUP_FILE_BYTES) throw new BackupError("FILE_TOO_LARGE", `file is ${sizeBytes} bytes`);
+      // v3: an encrypted file is recognized before parsing and held until
+      // the user enters the password.
+      if (isEncryptedBackupJson(rawJson)) {
+        setEncryptedJson(rawJson);
+        return;
+      }
+      const backup = parseBackupJson(rawJson);
       setPreview({ backup, info: previewBackup(backup) });
     } catch (error) {
       setBackupNote(backupErrorNote(error));
+    }
+  }
+
+  async function decryptImport(): Promise<void> {
+    if (encryptedJson === null) return;
+    setDecrypting(true);
+    try {
+      const plain = await decryptBackupJson(encryptedJson, importPassword);
+      const backup = parseBackupJson(plain);
+      setPreview({ backup, info: previewBackup(backup) });
+      setEncryptedJson(null);
+      setImportPassword("");
+    } catch (error) {
+      setBackupNote(
+        error instanceof BackupCryptoError
+          ? error.code === "WRONG_PASSWORD"
+            ? t("backup.errorWrongPassword")
+            : t("backup.errorInvalid")
+          : backupErrorNote(error),
+      );
+    } finally {
+      setDecrypting(false);
     }
   }
 
@@ -264,8 +324,48 @@ export function SettingsScreen() {
       </section>
 
       <section>
+        <h2>{t("storage.title")}</h2>
+        <p>
+          {t("storage.persist")}:{" "}
+          {storageStatus === null
+            ? t("storage.checking")
+            : storageStatus.persisted === null
+              ? t("storage.unsupported")
+              : storageStatus.persisted
+                ? t("storage.persistGranted")
+                : t("storage.persistDenied")}
+        </p>
+        {storageStatus !== null && storageStatus.usageBytes !== null && (
+          <p className="muted">
+            {storageStatus.quotaBytes !== null
+              ? t("storage.usage", { used: formatBytes(storageStatus.usageBytes), quota: formatBytes(storageStatus.quotaBytes) })
+              : t("storage.usageOnly", { used: formatBytes(storageStatus.usageBytes) })}
+          </p>
+        )}
+        <p>
+          <a href="#/trash">{t("trash.open")}</a> · {t("trash.hint", { days: TRASH_RETENTION_DAYS })}
+        </p>
+      </section>
+
+      <section>
         <h2>{t("backup.title")}</h2>
         <p className="muted">{t("backup.hint")}</p>
+        {backupDays !== undefined && (
+          <p className="muted" role="status">
+            {backupDays === null ? t("backup.lastExportNever") : t("backup.lastExportDays", { count: backupDays })}
+          </p>
+        )}
+        <label className="field">
+          <span className="field-label">{t("backup.exportPassword")}</span>
+          <input
+            type="password"
+            value={exportPassword}
+            placeholder={t("backup.exportPasswordHint")}
+            onChange={(e) => setExportPassword(e.target.value)}
+            autoComplete="new-password"
+          />
+        </label>
+        <p className="warning">{t("backup.passwordWarning")}</p>
         <div className="row-actions">
           <Button onClick={exportBackupFile}>{t("backup.export")}</Button>
           <Button kind="secondary" disabled={importing} onClick={() => importInput.current?.click()}>
@@ -279,10 +379,31 @@ export function SettingsScreen() {
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void openBackupPreview(file);
+              if (file) void file.text().then((text) => openBackupPreview(text, file.size));
             }}
           />
         </div>
+        {encryptedJson !== null && (
+          <div className="backup-preview">
+            <p>{t("backup.importEncrypted")}</p>
+            <label className="field">
+              <input
+                type="password"
+                value={importPassword}
+                onChange={(e) => setImportPassword(e.target.value)}
+                autoComplete="off"
+              />
+            </label>
+            <div className="row-actions">
+              <Button disabled={decrypting || importPassword === ""} onClick={() => void decryptImport()}>
+                {decrypting ? t("backup.importing") : t("backup.decrypt")}
+              </Button>
+              <Button kind="secondary" disabled={decrypting} onClick={() => setEncryptedJson(null)}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+          </div>
+        )}
         {backupNote !== null && (
           <p className="muted" role="status">
             {backupNote}

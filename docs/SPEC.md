@@ -242,3 +242,55 @@ calculators.
 - **License note** — pdf-lib is MIT; its notice is covered by the package
   metadata. No donor code was added at stage 4; the PDF block order follows
   the QuickQuote-derived layout recorded in FORMULA_PROVENANCE.md.
+
+## v3 stage 1 — data safety (device-storage protection)
+
+The app is device-only, so the browser's right to evict IndexedDB (Safari
+after ~7 days of non-use, Chrome under storage pressure) is the release's
+main risk. Four mechanisms address it:
+
+- **Persistent storage** — `src/data/persist.ts`: `navigator.storage.persist()`
+  is requested exactly once, at the first project save (`createProject`);
+  the fact of the request is kept in the settings store (`storagePersistRequested`)
+  so a denied request is never re-issued. Best-effort by contract: a missing
+  or failing StorageManager degrades the reported status and never blocks a
+  save. Settings gains a «Storage» block: persisted granted/denied plus the
+  `navigator.storage.estimate()` usage/quota.
+- **Backup reminder** — the UTC timestamp of the last successful export lives
+  in the settings store (`lastBackupExportAt`). Settings shows "last export
+  was N days ago"; the projects screen shows a quiet banner when there is no
+  export yet or the last one is ≥ `BACKUP_REMINDER_DAYS` (14) days old.
+- **Optional backup encryption** — `src/core/backup-crypto.ts`: with a
+  password the export ships as a JSON envelope `AES-GCM-PBKDF2-v1`
+  (PBKDF2-HMAC-SHA-256, 210 000 iterations, random 16-byte salt, 96-bit IV,
+  AES-GCM 256). Without a password the export stays the historical plain
+  JSON. Import recognizes both: an envelope is refused by `parseBackupJson`
+  with the ENCRYPTED code and the UI asks for the password; a wrong password
+  or damaged ciphertext fails authentication (WRONG_PASSWORD), structural
+  damage is INVALID_ENVELOPE. The honest warning — a forgotten password
+  makes the backup unrecoverable — is shown at export. Device-state settings
+  keys (persist request, last export) never travel in a backup and survive a
+  replace-import, so "request exactly once" holds across restores.
+- **Trash** — schema v5: projects, rooms and works carry an optional
+  non-indexed `deletedAt` (absent = alive; no upgrade pass needed). The
+  projects and project screens delete softly (`trashProject`/`trashRoom`):
+  one timestamp marks the whole cascade, so restore brings rooms and works
+  back exactly. Deleted records are invisible everywhere (lists, loads,
+  duplication, backups). The Trash screen (`#/trash`, linked from Settings)
+  lists items, restores, deletes forever (hard cascade) and auto-purges on
+  open; `purgeExpiredTrash` also runs at app start and removes items older
+  than `TRASH_RETENTION_DAYS` (30). **Backup invariant (decision):** export
+  does NOT include the trash — records with `deletedAt` are kept only on the
+  device for restoration and are never shipped; the exported set stays
+  referentially intact because a trash mark always covers the full cascade.
+  A future opt-in "include trash" flag would need no format change.
+
+Tests added (31, on top of the untouched 307): backup-crypto round-trip,
+envelope shape, per-export salt/IV, iteration floor, wrong password, altered
+and truncated files, damaged envelopes; the full export→encrypt→refuse→
+decrypt→import flow plus plain-format and version-gate compatibility; trash
+soft delete/restore of projects and rooms, cascade integrity, hiding from
+lists and backups, duplication exclusion, 30-day auto-purge, hard delete;
+the v4→v5 migration reading legacy records as alive; the one-time persist
+request, denied/missing/failing StorageManager paths and the Settings
+estimate; formatBytes.

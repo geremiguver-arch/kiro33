@@ -1,6 +1,6 @@
 /**
  * Hash router (no dependency): #/ , #/project/<id>, #/project/<id>/room/<id>,
- * #/project/<id>/room/<id>/result, #/prices, #/settings.
+ * #/project/<id>/room/<id>/result, #/prices, #/settings, #/trash.
  */
 
 import { useEffect, useState } from "react";
@@ -13,6 +13,7 @@ export type Route =
   | { name: "pdf"; projectId: string }
   | { name: "prices" }
   | { name: "settings" }
+  | { name: "trash" }
   | { name: "unknown" };
 
 export function parseRoute(hash: string): Route {
@@ -21,6 +22,7 @@ export function parseRoute(hash: string): Route {
   if (parts.length === 0) return { name: "projects" };
   if (parts[0] === "prices") return { name: "prices" };
   if (parts[0] === "settings") return { name: "settings" };
+  if (parts[0] === "trash") return { name: "trash" };
   if (parts[0] === "project" && parts[1] !== undefined) {
     if (parts[2] === "pdf") return { name: "pdf", projectId: parts[1] };
     if (parts[2] === "room" && parts[3] !== undefined) {

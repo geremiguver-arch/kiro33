@@ -55,3 +55,17 @@ export function formatProjectMoney(value: MinorUnit | null, currency: CurrencyCo
     : "en-US";
   return formatMoneyMinor(value, currency, locale);
 }
+
+/**
+ * Human-readable byte size for the storage estimate (v3). Locale-neutral by
+ * design: the number matches the en-US digit shapes used across the app and
+ * the unit names are international ("MB", "GB") — no per-locale resource.
+ */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
