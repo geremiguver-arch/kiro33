@@ -13,12 +13,15 @@ import {
   loadProjectData,
   loadPriceMap,
   savePriceMinor,
+  setProjectStatus,
   saveRoomWithWorks,
   uuid,
   worksOfRoom,
 } from "./repo";
-import { computeWorkEstimate, DEFAULT_PLASTER_PARAMS, readAdjustments, type PriceMap } from "../app/model/workflow";
+import { computeWorkEstimate, DEFAULT_PLASTER_PARAMS, DEFAULT_TILE_PARAMS, readAdjustments, type PriceMap } from "../app/model/workflow";
 import { parseSnapshot, serializeSnapshot } from "../app/model/snapshot";
+import { projectPdfRooms } from "../pdf/estimatePdfInput";
+import { backupToJson, exportBackup, importBackup, parseBackupJson } from "./backup";
 
 const PRICES: PriceMap = new Map([["plaster-mix-bag", 2550]]);
 
@@ -155,5 +158,84 @@ describe("repo: cascade delete and duplication", () => {
     await savePriceMinor("plaster-mix-bag", 3000);
     const reloaded = await loadPriceMap();
     expect(reloaded.get("plaster-mix-bag")).toBe(3000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// v2.3.4: GEO-02 confirmation flag — persistence, duplication, backup — and
+// the all-works room result invariant (saved ⇒ visible ⇒ in the project PDF).
+// ---------------------------------------------------------------------------
+
+describe("repo: GEO-02 confirmation flag (v2.3.4)", () => {
+  async function seedPanoRoom(): Promise<{ projectUuid: string; room: RoomRecord }> {
+    const projectUuid = await createProject("Pano house", null);
+    const room = demoRoom(projectUuid);
+    room.panoramicWalls = ["L1"];
+    room.openingGroups = [
+      { id: "g1", kind: "door", count: 1, widthIn: "36", heightIn: "80", wallId: null, confirmedOutsidePanorama: true },
+    ];
+    await saveRoomWithWorks({ room, works: [] });
+    return { projectUuid, room };
+  }
+
+  it("the confirmed flag is saved and restored after reload and duplication", async () => {
+    const { projectUuid, room } = await seedPanoRoom();
+    const reloaded = (await loadProjectData(projectUuid))!.rooms[0]!;
+    expect(reloaded.uuid).toBe(room.uuid);
+    expect(reloaded.openingGroups[0]!.confirmedOutsidePanorama).toBe(true);
+
+    const copyId = await duplicateProject(projectUuid, "Pano house (copy)");
+    const copy = (await loadProjectData(copyId))!.rooms[0]!;
+    expect(copy.openingGroups[0]!.confirmedOutsidePanorama).toBe(true);
+  });
+
+  it("the flag round-trips through a backup export and import", async () => {
+    const { projectUuid } = await seedPanoRoom();
+    const json = backupToJson(await exportBackup());
+    await importBackup(parseBackupJson(json));
+    const restored = (await loadProjectData(projectUuid))!.rooms[0]!;
+    expect(restored.openingGroups[0]!.confirmedOutsidePanorama).toBe(true);
+  });
+});
+
+describe("repo: all works of a room reach the result and the project PDF (v2.3.4)", () => {
+  it("a room with plaster AND tile work keeps both in worksOfRoom and the project PDF", async () => {
+    const { projectUuid, room } = await seedProjectWithRoom();
+    await saveRoomWithWorks({
+      room,
+      works: [
+        { params: { ...DEFAULT_PLASTER_PARAMS, workUuid: "work-1" }, manualEdits: [], calculator: "PL", resultJson: null },
+        { params: { ...DEFAULT_TILE_PARAMS, workUuid: "work-2" }, manualEdits: [], calculator: "TI", resultJson: null },
+      ],
+    });
+
+    const works = await worksOfRoom(projectUuid, room.uuid);
+    expect(works.map((w) => w.calculator).sort()).toEqual(["PL", "TI"]);
+
+    const data = await loadProjectData(projectUuid);
+    const project = data!.project;
+    const pdfRooms = projectPdfRooms(project, [room], works, PRICES);
+    expect(pdfRooms[0]!.works).toHaveLength(2);
+    expect(pdfRooms[0]!.works.map((w) => w.title)).toEqual(["Plastering — Room 1", "Tiling — Room 1"]);
+  });
+});
+
+describe("repo: estimate confirmation status (v2.3.4)", () => {
+  it("a project starts PRELIMINARY and only an explicit action confirms it", async () => {
+    const { projectUuid } = await seedProjectWithRoom();
+    expect((await db.projects.get(projectUuid))?.status).toBe("PRELIMINARY");
+
+    await setProjectStatus(projectUuid, "CONFIRMED");
+    const reloaded = await db.projects.get(projectUuid);
+    expect(reloaded?.status).toBe("CONFIRMED");
+    expect(reloaded?.rev).toBe(1);
+  });
+
+  it("a duplicate starts over as PRELIMINARY even when the source was confirmed", async () => {
+    const { projectUuid } = await seedProjectWithRoom();
+    await setProjectStatus(projectUuid, "CONFIRMED");
+    const copyId = await duplicateProject(projectUuid, "House A (copy)");
+    expect((await db.projects.get(copyId))?.status).toBe("PRELIMINARY");
+    expect((await db.projects.get(projectUuid))?.status).toBe("CONFIRMED");
   });
 });

@@ -13,12 +13,13 @@ import {
   loadPriceMap,
   loadProjectData,
   renameProject,
+  setProjectStatus,
   uuid,
 } from "../../data/repo";
 import { regionProfile } from "../../data/regions";
 import { areaDisplay, estimateFromRecords, projectTaxSpec, computeRoomSummary } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
-import { BackBar, BottomNav, Button, NumField, SaveStatusBadge } from "../components";
+import { BackBar, BottomNav, Button, NumField, SaveStatusBadge, Toggle } from "../components";
 import type { MinorUnit } from "../../core/money";
 import type { TaxMode } from "../../core/tax";
 import type { SaveStatus } from "../components";
@@ -26,6 +27,10 @@ import type { SaveStatus } from "../components";
 interface RoomRow {
   room: RoomRecord;
   totalMinor: MinorUnit;
+  /** Checklist item: dimensions entered and at least one work saved. */
+  filled: boolean;
+  /** Geometry + estimate warnings still unresolved (GEO, N-04, tax). */
+  warningCount: number;
 }
 
 export function ProjectScreen({ projectId }: { projectId: string }) {
@@ -38,6 +43,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const [confirmDeleteRoom, setConfirmDeleteRoom] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const [warningsAccepted, setWarningsAccepted] = useState(false);
 
   useEffect(() => {
     void refresh();
@@ -54,15 +60,22 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     const tax = projectTaxSpec(data.project);
     const roomRows: RoomRow[] = data.rooms.map((room) => {
       let total: MinorUnit = 0n;
+      let workCount = 0;
+      let warningCount = 0;
+      const geometry = computeRoomSummary(room, data.project.unitSystem);
+      warningCount += geometry.warnings.length;
       for (const work of data.works) {
         if (work.roomUuids[0] !== room.uuid) continue;
+        workCount += 1;
         const estimate = estimateFromRecords(room, work.params, work.manualEdits, prices, tax);
         total += estimate.summary.totalMinor ?? estimate.summary.docNetMinor ?? estimate.summary.knownPartMinor;
+        warningCount += estimate.base.warnings.length + estimate.base.errors.length;
       }
-      return { room, totalMinor: total };
+      return { room, totalMinor: total, filled: geometry.floorM2.n > 0n && workCount > 0, warningCount };
     });
     setProject(data.project);
     setTaxRateDraft(data.project.taxRatePct ?? "");
+    setWarningsAccepted(false);
     setRows(roomRows);
   }
 
@@ -88,6 +101,13 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const metric = project.unitSystem === "metric";
   const profile = regionProfile(project.region);
   const currentTaxRatePct = project.taxRatePct;
+
+  // Confirmation checklist (v2.3.4): rooms filled, warnings resolved or
+  // consciously accepted. Only then can the estimate leave PRELIMINARY.
+  const pendingRooms = rows.filter((row) => !row.filled).length;
+  const warningCount = rows.reduce((acc, row) => acc + row.warningCount, 0);
+  const warningsResolved = warningCount === 0 || warningsAccepted;
+  const confirmed = project.status === "CONFIRMED";
 
   /** Persists a tax field on the project snapshot (§6.2: never auto-derived). */
   async function saveTax(patch: Partial<Pick<ProjectRecord, "taxMode" | "taxRatePct">>): Promise<void> {
@@ -173,7 +193,12 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   return (
     <main className="app">
       <BackBar title={project.name} backHref="#/" />
-      <h1>{project.name}</h1>
+      <h1>
+        {project.name}{' '}
+        <span className={`save-badge save-${confirmed ? "saved" : "idle"}`}>
+          {t(confirmed ? "project.status.confirmed" : "project.status.preliminary")}
+        </span>
+      </h1>
       <p className="muted">
         {t("currency.label")}: {project.currency} · {project.region} · {metric ? "metric" : "imperial"}
       </p>
@@ -281,6 +306,50 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           </div>
         </article>
       ))}
+
+      <h2>{t("project.confirmTitle")}</h2>
+      <section className="card">
+        {confirmed ? (
+          <p className="muted">{t("project.confirmedNote")}</p>
+        ) : (
+          <>
+            <p className="muted">{t("project.confirmHint")}</p>
+            <ul className="why-steps">
+              <li>
+                <span className="why-op">{pendingRooms === 0 ? "✓" : "⚠"}</span>
+                <span className="why-detail">
+                  {pendingRooms === 0
+                    ? t("project.confirmChecklistRoomsOk")
+                    : t("project.confirmChecklistRoomsPending", { count: pendingRooms })}
+                </span>
+              </li>
+              <li>
+                <span className="why-op">{warningsResolved ? "✓" : "⚠"}</span>
+                <span className="why-detail">
+                  {warningCount === 0
+                    ? t("project.confirmChecklistWarningsOk")
+                    : t("project.confirmChecklistWarningsPending", { count: warningCount })}
+                </span>
+              </li>
+            </ul>
+            {warningCount > 0 && (
+              <Toggle
+                label={t("project.confirmAcceptWarnings")}
+                checked={warningsAccepted}
+                onChange={setWarningsAccepted}
+              />
+            )}
+            <Button
+              disabled={pendingRooms > 0 || !warningsResolved}
+              onClick={() => {
+                void setProjectStatus(projectId, "CONFIRMED").then(() => refresh());
+              }}
+            >
+              {t("project.confirmAction")}
+            </Button>
+          </>
+        )}
+      </section>
 
       <h2>{t("tax.title")}</h2>
       <section className="card">

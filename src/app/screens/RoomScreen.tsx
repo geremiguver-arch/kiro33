@@ -113,9 +113,14 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
     );
   }
 
-  function addOpeningGroup(kind: "door" | "window"): void {
+  const addOpeningGroup = (kind: "door" | "window"): void => {
     // Demo opening sizes per region profile (GEO-02): US 36×80/48×36 in,
     // metric regions 0.90×2.10 m / 2.00×1.50 m.
+    // GEO-02 (v2.3.4): with a panorama present the user is asked right away
+    // whether the unassigned opening sits outside it; the answer persists on
+    // the group and can be changed later in the group editor.
+    const confirmedOutsidePanorama =
+      room.panoramicWalls.length > 0 ? window.confirm(t("room.openingConfirmDialog")) : false;
     const group: OpeningGroupData = metric
       ? {
           id: uuid(),
@@ -126,6 +131,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
           widthM: kind === "door" ? "0.9" : "2.0",
           heightM: kind === "door" ? "2.1" : "1.5",
           wallId: null,
+          confirmedOutsidePanorama,
         }
       : {
           id: uuid(),
@@ -136,9 +142,10 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
           widthM: null,
           heightM: null,
           wallId: null,
+          confirmedOutsidePanorama,
         };
     setRoom((prev) => (prev ? { ...prev, openingGroups: [...prev.openingGroups, group] } : prev));
-  }
+  };
 
   function patchWork(workUuid: string, params: WorkParams): void {
     setWorks((prev) =>
@@ -274,6 +281,18 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
                       ))}
                     </select>
                   </label>
+                  {group.wallId === null && room.panoramicWalls.length > 0 && (
+                    <div>
+                      {group.confirmedOutsidePanorama !== true && (
+                        <p className="warning">{t("room.openingOutsidePanoramaHint")}</p>
+                      )}
+                      <Toggle
+                        label={t("room.openingOutsidePanorama")}
+                        checked={group.confirmedOutsidePanorama === true}
+                        onChange={(checked) => patchOpeningGroup(group.id, { confirmedOutsidePanorama: checked })}
+                      />
+                    </div>
+                  )}
                   <Button kind="secondary" onClick={() => patchRoom({ openingGroups: room.openingGroups.filter((g) => g.id !== group.id) })}>
                     {t("common.remove")}
                   </Button>

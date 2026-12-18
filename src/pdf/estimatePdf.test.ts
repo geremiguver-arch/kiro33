@@ -60,7 +60,7 @@ function workRecord(
   };
 }
 
-function buildData(rooms: { roomName: string; works: ReturnType<typeof workPdfInput>[] }[]): ReturnType<typeof buildEstimatePdfData> {
+function buildData(rooms: { roomName: string; works: ReturnType<typeof workPdfInput>[] }[], estimateConfirmed?: boolean): ReturnType<typeof buildEstimatePdfData> {
   const input: BuildPdfDataInput = {
     documentDate: "December 18, 2026",
     contractor: { name: "Pro Finish LLC", phone: "", email: "pro@example.com" },
@@ -71,6 +71,7 @@ function buildData(rooms: { roomName: string; works: ReturnType<typeof workPdfIn
     currency: "USD",
     formatLocale: "en-US",
     taxLabel: "Sales tax",
+    ...(estimateConfirmed !== undefined ? { estimateConfirmed } : {}),
   };
   return buildEstimatePdfData(input);
 }
@@ -175,6 +176,29 @@ describe("Manual edit mark (F-11)", () => {
     const screenEstimate = estimateFromRecords(room, params, edits, PRICES);
     const editedLine = screenEstimate.effective.find((l) => l.slotKey === "pl.labor")!;
     expect(labor.rows[0]!.amount).toBe(formatMinor(editedLine.amountMinor));
+  });
+});
+
+describe("Estimate confirmation (v2.3.4, §9.2)", () => {
+  it("a confirmed estimate is no longer a draft even with unaccepted warnings", () => {
+    const room = usRoom();
+    // thickness 0 on enabled plaster → THICKNESS_ZERO warning.
+    const work = workRecord(room, { ...DEFAULT_PLASTER_PARAMS, workUuid: "work-1", thicknessIn: "0" });
+    const unconfirmed = buildData([{ roomName: room.name, works: [workPdfInput(room, work, PRICES)] }]);
+    expect(unconfirmed.draft).toBe(true);
+
+    const confirmed = buildData([{ roomName: room.name, works: [workPdfInput(room, work, PRICES)] }], true);
+    expect(confirmed.draft).toBe(false);
+  });
+
+  it("a confirmed estimate with unknown prices keeps the dash but lifts the draft mark", () => {
+    const room = usRoom();
+    const noBagPrice: PriceMap = new Map();
+    const work = workRecord(room, { ...DEFAULT_PLASTER_PARAMS, workUuid: "work-1" }, [], noBagPrice);
+    const data = buildData([{ roomName: room.name, works: [workPdfInput(room, work, PRICES)] }], true);
+    expect(data.draft).toBe(false);
+    const materials = data.rooms[0]!.works[0]!.groups.find((g) => g.groupId === "MATERIALS")!;
+    expect(materials.rows[0]!.amount).toBe("—");
   });
 });
 

@@ -23,7 +23,7 @@ import {
   summarizeEstimate,
 } from "../../core/calc";
 import { calculateTile, type TileInput, type TileSurfaceInput } from "../../core/tile";
-import { computeRoomGeometry, type RoomGeometry, type WallId } from "../../core/geometry";
+import { computeRoomGeometry, type OpeningGroupInput, type RoomGeometry, type WallId } from "../../core/geometry";
 import {
   type ExactQty,
   type Rat,
@@ -673,17 +673,7 @@ function rateLbFt2InToKgM2Mm(rate: Rat): Rat {
 // Room → geometry
 // ---------------------------------------------------------------------------
 
-function openingGroupToCore(
-  g: OpeningGroupData,
-  unitSystem: UnitSystem,
-): {
-  id: string;
-  kind: "door" | "window";
-  count: number;
-  widthM?: Rat;
-  heightM?: Rat;
-  wallId?: WallId | null;
-} | null {
+function openingGroupToCore(g: OpeningGroupData, unitSystem: UnitSystem): OpeningGroupInput | null {
   const wallId = g.wallId === "L1" || g.wallId === "L2" || g.wallId === "W1" || g.wallId === "W2" ? g.wallId : null;
   if (g.count <= 0) return null;
   const widthRaw = unitSystem === "metric" ? g.widthM : g.widthIn;
@@ -699,6 +689,8 @@ function openingGroupToCore(
     count: g.count,
     widthM,
     heightM,
+    // GEO-02: the persisted confirmation clears the preliminary flag in the core.
+    confirmedOutsidePanorama: g.confirmedOutsidePanorama === true,
     ...(wallId !== null ? { wallId } : {}),
   };
 }

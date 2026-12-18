@@ -133,6 +133,12 @@ export interface BuildPdfDataInput {
   readonly formatLocale: FormatLocale;
   /** Localized tax name (§6.2: PDF/UI show the localized tax name). */
   readonly taxLabel: string;
+  /**
+   * True when the project estimate status is CONFIRMED (v2.3.4): the user
+   * has completed the review checklist, so warnings were consciously
+   * accepted and the document is no longer marked as a draft (§9.2).
+   */
+  readonly estimateConfirmed?: boolean;
 }
 
 function groupLines(lines: readonly EffectiveLine[], order: readonly EstimateGroupId[]): Map<EstimateGroupId, EffectiveLine[]> {
@@ -239,7 +245,9 @@ export function buildEstimatePdfData(input: BuildPdfDataInput): PdfEstimateData 
     totalMinor: documentUnevaluated > 0 ? null : totalMinor,
     knownPartMinor: knownPart,
     unevaluatedLines: documentUnevaluated,
-    draft: draftReasons.length > 0,
+    // A confirmed estimate has completed the review (§9.2): its warnings are
+    // accepted, so the Draft mark is lifted even when reasons remain.
+    draft: input.estimateConfirmed === true ? false : draftReasons.length > 0,
     draftReasons,
   };
 }

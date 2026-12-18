@@ -7,7 +7,7 @@
  */
 
 import { DEFAULT_PRICE_LIST } from "./defaults";
-import { db, type ManualEditData, type PriceItemRecord, type ProjectRecord, type RoomRecord, type WorkRecord } from "./db";
+import { db, type ManualEditData, type PriceItemRecord, type ProjectRecord, type ProjectStatus, type RoomRecord, type WorkRecord } from "./db";
 import { REGION_REGISTRY_VERSION, regionProfile, type RegionId, type UiLocale } from "./regions";
 import type { PriceMap } from "../app/model/workflow";
 
@@ -76,6 +76,7 @@ export function newProject(
     taxMode: "NONE",
     taxRatePct: null,
     regionProfileVersion: REGION_REGISTRY_VERSION,
+    status: "PRELIMINARY",
   };
 }
 
@@ -86,6 +87,18 @@ export async function createProject(name: string, address: string | null): Promi
   const record = newProject(name, address, settings.region);
   await db.projects.put(record);
   return record.uuid;
+}
+
+/**
+ * Explicit estimate confirmation (v2.3.4): the only way a project leaves
+ * PRELIMINARY. Runs in a transaction so the rev counter stays monotonic.
+ */
+export async function setProjectStatus(projectUuid: string, status: ProjectStatus): Promise<void> {
+  await db.transaction("rw", db.projects, async () => {
+    const project = await db.projects.get(projectUuid);
+    if (!project) throw new Error(`project not found: ${projectUuid}`);
+    await db.projects.put({ ...project, status, rev: project.rev + 1, updatedAt: nowIso() });
+  });
 }
 
 export async function renameProject(projectUuid: string, name: string): Promise<void> {
@@ -118,7 +131,9 @@ export async function duplicateProject(projectUuid: string, name: string): Promi
     const source = await db.projects.get(projectUuid);
     if (!source) throw new Error(`project not found: ${projectUuid}`);
     const ts = nowIso();
-    await db.projects.put({ ...source, uuid: copyId, name, rev: 0, createdAt: ts, updatedAt: ts });
+    // The duplicate is a fresh estimate: it starts over as PRELIMINARY even
+    // when the source was already confirmed.
+    await db.projects.put({ ...source, uuid: copyId, name, rev: 0, createdAt: ts, updatedAt: ts, status: "PRELIMINARY" });
 
     const rooms = await db.rooms.where("projectUuid").equals(projectUuid).sortBy("order");
     for (const room of rooms) {
