@@ -1,11 +1,16 @@
 # SmetaMaster
 
-Offline-first PWA for preliminary construction estimates (US market MVP):
+Offline-first PWA for preliminary construction estimates:
 measure rooms, calculate plastering and tiling, hand the client an
 estimate PDF — with no server, no accounts and no cloud sync. All data
 stays on the device (IndexedDB via Dexie).
 
-MVP scope: US profile (USD, imperial units, en-US), no tax engine.
+Scope (release 2.3.4): regions US/UA/RU/PL with their currencies
+(USD/UAH/RUB/PLN), unit systems and tax models (US sales tax, VAT for
+UA/RU/PL); UI languages en-US/es/ru/pl, independent of the project
+region; localized on-device PDF with the embedded Noto Sans font;
+backup export/import with add-copies mode and preview; full offline
+precache. Version 2.3.4 is shown in Settings.
 
 ## Run
 
@@ -39,7 +44,8 @@ src/app/        React UI: hash router, screens, workflow bridge (the single
 src/pdf/        on-device estimate PDF: pure data builder (identity-tested
                 against the core summary) + pdf-lib renderer (lazy-loaded)
 src/data/       Dexie schema and repositories; JSON backup export/import (§9.3)
-src/i18n/       typed en-US resources; UI and PDF share one label map
+src/i18n/       typed en-US base + es/ru/pl dictionaries (compiler-enforced
+                completeness); UI and PDF share one label map
 public/         manifest.webmanifest, handwritten service worker, icons
 docs/           SPEC.md (locked decisions) and FORMULA_PROVENANCE.md (formula journal)
 ```
