@@ -7,7 +7,10 @@ OpenConstructionERP — selective use). Priority order per supplementary TZ §2:
 main TZ first, then the dossier. Status: stages 1–4 complete (core, UI, PDF,
 backup, offline PWA); v2 stage 1 adds regions US/UA/RU/PL, the tax engine and
 the per-project regional snapshot per TZ rev 1.2 (§6.2, §11 stages 2/4,
-F-14, REG-DATA, DEC-07). The earlier build followed the then-locked "US only,
+F-14, REG-DATA, DEC-07); v2 stage 2 executes the QuickQuote transfer per
+§13.2 (DEC-07 — customer-owned code, rights confirmed): quote-document
+engine, currency-neutral form parsers, logo validation, en-US strings,
+RUB references. The earlier build followed the then-locked "US only,
 no tax" restriction; rev 1.2 supersedes it — acceptance (APP_REVIEW.md)
 returned the build on exactly this point, and the core was kept.
 
@@ -105,7 +108,22 @@ Assumptions, in force until a datasheet says otherwise:
 4. Without the required parameters the grout line is explicitly incomplete
    (N-04) — no «universal density» is substituted.
 
-## Tests (Vitest, 187 passing)
+## Tests (Vitest, 278 passing)
+
+Stage 2 (QuickQuote transfer, §13.2):
+
+- quote-document: donor USD checks preserved (minor units, allocation,
+  INCLUSIVE, sections, mixed rates, composite); RUB references — FIN-T02
+  (2,63 ₽ / 0,01 ₽ / 0,02 ₽), FIN-T04 (EXCLUSIVE 146,70 ₽, INCLUSIVE
+  126,00 ₽); FIN-T01 markup/margin on the 11 500 ₽ base; lineId tie-break
+  and input-order independence.
+- quote-form: parseMoneyToMinor over all four format locales (N-01 — no
+  group separators, no exponents, ISO-4217 precision caps), empty field
+  ≠ 0, exact-rational quantities, calendar dates without UTC shift.
+- logo-validate: magic-byte PNG/JPEG acceptance, SVG rejection, 1 MiB cap
+  (§7.2) on Uint8Array.
+- i18n: the transferred quote.*/save.*/doc.* en-US keys are present and
+  non-empty; no server-concept strings.
 
 Stage 1:
 
