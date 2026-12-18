@@ -233,6 +233,7 @@ export const ru: Dictionary = {
   "prices.demoNote": "Демонстрационные цены — заполнители, а не строительные нормы. Отредактируйте под своих поставщиков.",
   "prices.saved": "Цена сохранена",
   "settings.title": "Настройки",
+  "settings.version": "Версия приложения: {version}",
   "settings.profile": "Профиль подрядчика",
   "settings.name": "Имя",
   "settings.phone": "Телефон",

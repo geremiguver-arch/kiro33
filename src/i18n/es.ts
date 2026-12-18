@@ -233,6 +233,7 @@ export const es: Dictionary = {
   "prices.demoNote": "Precios de demostración — marcadores de posición, no normas de construcción. Edítelos según sus proveedores.",
   "prices.saved": "Precio guardado",
   "settings.title": "Ajustes",
+  "settings.version": "Versión de la aplicación: {version}",
   "settings.profile": "Perfil del contratista",
   "settings.name": "Nombre",
   "settings.phone": "Teléfono",

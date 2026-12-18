@@ -233,6 +233,7 @@ export const pl: Dictionary = {
   "prices.demoNote": "Ceny demonstracyjne — placeholdery, nie normy budowlane. Dostosuj do swoich dostawców.",
   "prices.saved": "Cena zapisana",
   "settings.title": "Ustawienia",
+  "settings.version": "Wersja aplikacji: {version}",
   "settings.profile": "Profil wykonawcy",
   "settings.name": "Imię i nazwisko",
   "settings.phone": "Telefon",
