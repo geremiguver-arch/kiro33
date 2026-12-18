@@ -1,0 +1,139 @@
+/**
+ * PDF output screen (F-10, §9.2 OUT-01): on-device preview of the project
+ * estimate with Print / Download / Share. The Blob URL is released when the
+ * screen closes; every button works offline.
+ */
+
+import { useEffect, useState } from "react";
+import { t } from "../../i18n/en-US";
+import { db } from "../../data/db";
+import { loadPriceMap, loadProfile } from "../../data/repo";
+import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
+import { PDF_LABELER, documentDateFor, estimatePdfFilename, projectPdfRooms } from "../../pdf/estimatePdfInput";
+import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
+import { BackBar, BottomNav, Button } from "../components";
+
+export function PdfScreen({ projectId }: { projectId: string }) {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
+  const [draft, setDraft] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    let url: string | null = null;
+    void (async () => {
+      try {
+        const [prices, profile, project] = await Promise.all([
+          loadPriceMap(),
+          loadProfile(),
+          db.projects.get(projectId),
+        ]);
+        if (!project) {
+          setMissing(true);
+          return;
+        }
+        const rooms = await db.rooms.where("projectUuid").equals(projectId).sortBy("order");
+        const works = await db.works.where("projectUuid").equals(projectId).toArray();
+        const data = buildEstimatePdfData({
+          documentDate: documentDateFor(project),
+          contractor: profile,
+          project: { name: project.name, address: project.address, clientName: project.clientName },
+          rooms: projectPdfRooms(rooms, works, prices),
+          labeler: PDF_LABELER,
+          editedSuffix: "(edited)",
+        });
+        setDraft(data.draft);
+        // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).
+        const { renderEstimatePdf } = await import("../../pdf/render");
+        const bytes = await renderEstimatePdf(data);
+        setPdfBytes(bytes);
+        url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
+        setBlobUrl(url);
+      } catch {
+        setFailed(true);
+      }
+    })();
+    return () => {
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [projectId]);
+
+  if (missing) {
+    return (
+      <main className="app">
+        <h1>{t("notfound.title")}</h1>
+        <p>{t("notfound.hint")}</p>
+        <a href="#/"> {t("nav.back")}</a>
+      </main>
+    );
+  }
+
+  const filename = estimatePdfFilename(new Date().toISOString(), projectId);
+
+  function noteFor(outcome: ShareOutcome): string {
+    return outcome === "shared" ? t("pdf.shared") : outcome === "downloaded" ? t("pdf.downloaded") : t("pdf.cancelled");
+  }
+
+  async function share(): Promise<void> {
+    if (pdfBytes === null) return;
+    const outcome = await shareOrDownloadPdf(pdfBytes, filename);
+    setShareNote(noteFor(outcome));
+  }
+
+  function print(): void {
+    const frame = document.querySelector<HTMLIFrameElement>("iframe.pdf-frame");
+    // The embedded viewer owns printing; when the browser refuses, the PDF
+    // downloads so the user can print from a viewer (§9.2 fallback).
+    if (frame?.contentWindow) {
+      frame.contentWindow.print();
+    } else if (pdfBytes !== null) {
+      downloadFile(pdfBytes, filename);
+    }
+  }
+
+  return (
+    <main className="app">
+      <BackBar title={t("pdf.title")} backHref={`#/project/${projectId}`} />
+      <h1>{t("pdf.title")}</h1>
+      {draft && (
+        <p className="warning" role="alert">
+          {t("pdf.draft")}
+        </p>
+      )}
+      {failed && (
+        <p className="warning" role="alert">
+          {t("pdf.previewError")}
+        </p>
+      )}
+      <div className="row-actions">
+        <Button onClick={() => void share()} disabled={pdfBytes === null}>
+          {t("pdf.share")}
+        </Button>
+        <Button
+          kind="secondary"
+          disabled={pdfBytes === null}
+          onClick={() => {
+            if (pdfBytes !== null) downloadFile(pdfBytes, filename);
+          }}
+        >
+          {t("pdf.download")}
+        </Button>
+        <Button kind="secondary" onClick={print} disabled={pdfBytes === null}>
+          {t("pdf.print")}
+        </Button>
+      </div>
+      {shareNote !== null && <p className="muted">{shareNote}</p>}
+      {blobUrl === null && !failed && (
+        <p className="muted" aria-busy="true">
+          {t("pdf.generating")}
+        </p>
+      )}
+      {blobUrl !== null && (
+        <iframe className="pdf-frame" src={blobUrl} title={t("pdf.title")} />
+      )}
+      <BottomNav current="projects" />
+    </main>
+  );
+}

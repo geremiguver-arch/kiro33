@@ -10,6 +10,7 @@ export type Route =
   | { name: "project"; projectId: string }
   | { name: "room"; projectId: string; roomId: string }
   | { name: "result"; projectId: string; roomId: string }
+  | { name: "pdf"; projectId: string }
   | { name: "prices" }
   | { name: "settings" }
   | { name: "unknown" };
@@ -21,6 +22,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "prices") return { name: "prices" };
   if (parts[0] === "settings") return { name: "settings" };
   if (parts[0] === "project" && parts[1] !== undefined) {
+    if (parts[2] === "pdf") return { name: "pdf", projectId: parts[1] };
     if (parts[2] === "room" && parts[3] !== undefined) {
       if (parts[4] === "result") return { name: "result", projectId: parts[1], roomId: parts[3] };
       return { name: "room", projectId: parts[1], roomId: parts[3] };

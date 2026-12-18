@@ -1,8 +1,9 @@
-# SmetaMaster — Build Spec, Stage 2
+# SmetaMaster — Build Spec
 
 Sources: TZ_SmetaMaster.docx (rev 1.2, 2026-12-18), supplementary TZ PDF v1.0,
 SmetaMaster_Dossier (REUSE_MATRIX.md, TECHNICAL_ANALYSIS.md), donor sources
 (QuickQuote, BuildVision, EstimatorSuite, OpenConstructionERP — selective use).
+Status: stages 1–4 complete — the MVP (core, UI, PDF, backup, offline PWA).
 
 ## Locked decisions
 
@@ -133,3 +134,42 @@ not extend the MVP automatically (supplementary TZ §7).
 
 Form UI for tile, persistence flows, PDF, backup, service worker, tax
 engine, other locales, EL/PA/HV/PS calculators. Dexie schema stays declared.
+
+## Stage 4 — PDF, share, backup, offline PWA (OD-2 finalization)
+
+- **PDF (F-08, §9.2 OUT-01)** — `src/pdf/`. Generation is on-device only;
+  US Letter (612×792 pt). Chosen: **pdf-lib** (MIT) on the standard base-14
+  Helvetica faces — MVP content is en-US/ASCII, so no font binary ships and
+  no network request is made; the TZ's embedded-cyrillic-font requirement
+  returns with the non-English locales (R1+). The pure builder
+  (`estimatePdfData.ts`) maps screen structures (effective lines + core
+  summary) to document data; the renderer only draws. Identity is enforced
+  by test: serialized snapshot → PDF data → compared with the core summary.
+  Groups (materials/equipment/labor/delivery/lifting/other), per-work and
+  per-group totals, markup, discount, document total; an unknown price
+  renders as "—" (N-04), a manually fixed line carries "(edited)" (F-11),
+  and unconfirmed warnings, core errors or unevaluated lines make the whole
+  document a **Draft** with the marking on every page. Filename
+  `smeta-YYYY-MM-DD-<short-id>.pdf`; empty profile fields are hidden.
+- **Share (F-10)** — `src/app/share.ts`: Web Share API with files behind an
+  injectable `FileSharer`; `canShare({files})` gates it, download is the
+  fallback, `AbortError` ends the flow with no second action, any other
+  error downloads. Buttons live on the result screen (room PDF) and the PDF
+  screen (project PDF, with Print and Download).
+- **Backup (F-14, §9.3)** — `src/data/backup.ts`: one JSON file
+  (`schemaVersion: 1`, `exportedAt`, all five tables). Import rejects
+  garbage (`INVALID_FORMAT`) and newer schemas (`SCHEMA_TOO_NEW`, "update
+  the app first"), then replaces the database in one Dexie transaction —
+  round-trip equality is tested over fake-indexeddb.
+- **Offline PWA (§9.1)** — handwritten `public/sw.js` (no Workbox): app
+  shell precache + runtime cache of hashed assets; navigations network-first
+  with cache fallback. Updates never auto-apply: the SW skips waiting only
+  on first install; afterwards a user notice ("An update is ready" /
+  Reload) sends SKIP_WAITING and the app reloads once. Manifest with any +
+  maskable icons (192/512, generated), standalone display. Settings shows
+  "Ready for offline use" once a worker is active. pdf-lib is dynamically
+  imported so it stays out of the first-load bundle (108 kB gzip main /
+  179 kB gzip lazy render chunk — well under the 10 MiB offline budget).
+- **License note** — pdf-lib is MIT; its notice is covered by the package
+  metadata. No donor code was added at stage 4; the PDF block order follows
+  the QuickQuote-derived layout recorded in FORMULA_PROVENANCE.md.

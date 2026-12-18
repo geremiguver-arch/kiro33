@@ -8,12 +8,13 @@
  */
 
 import { useEffect, useState } from "react";
-import { enUS, t, type MessageKey } from "../../i18n/en-US";
+import { enUS, t, GROUP_LABEL_KEYS, type MessageKey } from "../../i18n/en-US";
 import { db, type ManualEditData, type RoomRecord, type WorkRecord } from "../../data/db";
-import { loadPriceMap, saveRoomWithWorks, worksOfRoom } from "../../data/repo";
+import { loadPriceMap, loadProfile, saveRoomWithWorks, worksOfRoom } from "../../data/repo";
 import {
   estimateFromRecords,
   formatMinor,
+  minorFromExactQty,
   parseMoneyMinor,
   qtyDisplay,
   readAdjustments,
@@ -23,18 +24,13 @@ import {
   type PriceMap,
 } from "../model/workflow";
 import { serializeSnapshot } from "../model/snapshot";
-import { fromExactQty, roundHalfUpBigInt } from "../../core/rational";
 import type { EstimateGroupId } from "../../core/calc";
+import { PDF_LABELER, documentDateFor, estimatePdfFilename, workPdfInput } from "../../pdf/estimatePdfInput";
+import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
+import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { Amount, BackBar, BottomNav, Button, ErrorList, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
 
-const GROUP_KEYS: Record<EstimateGroupId, MessageKey> = {
-  MATERIALS: "estimate.materials",
-  EQUIPMENT: "estimate.equipment",
-  LABOR: "estimate.labor",
-  DELIVERY: "estimate.delivery",
-  LIFTING: "estimate.lifting",
-  OTHER: "estimate.other",
-};
+const GROUP_KEYS = GROUP_LABEL_KEYS;
 
 const SOURCE_KEYS = {
   auto: "result.source.auto",
@@ -58,6 +54,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
   const [missing, setMissing] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [workState, setWorkState] = useState<WorkState | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -96,6 +93,48 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
   const { room, work, adjustments } = workState;
   const estimate = estimateFromRecords(room, work.params, work.manualEdits, prices);
   const suppressedCount = work.manualEdits.filter((e) => e.kind === "suppress").length;
+
+  /** Room-level PDF from the same snapshot structures the screen renders. */
+  async function roomPdfBytes(): Promise<Uint8Array> {
+    const project = await db.projects.get(projectId);
+    if (!project) throw new Error(`project not found: ${projectId}`);
+    const profile = await loadProfile();
+    const data = buildEstimatePdfData({
+      documentDate: documentDateFor(project),
+      contractor: profile,
+      project: { name: project.name, address: project.address, clientName: project.clientName },
+      rooms: [{ roomName: room.name, works: [workPdfInput(room, work, prices!)] }],
+      labeler: PDF_LABELER,
+      editedSuffix: "(edited)",
+    });
+    // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).
+    const { renderEstimatePdf } = await import("../../pdf/render");
+    return renderEstimatePdf(data);
+  }
+
+  function noteFor(outcome: ShareOutcome): string {
+    return outcome === "shared" ? t("pdf.shared") : outcome === "downloaded" ? t("pdf.downloaded") : t("pdf.cancelled");
+  }
+
+  async function shareRoomPdf(): Promise<void> {
+    try {
+      const bytes = await roomPdfBytes();
+      const outcome = await shareOrDownloadPdf(bytes, estimatePdfFilename(new Date().toISOString(), work.uuid));
+      setShareNote(noteFor(outcome));
+    } catch {
+      setShareNote(t("share.error"));
+    }
+  }
+
+  async function downloadRoomPdf(): Promise<void> {
+    try {
+      const bytes = await roomPdfBytes();
+      downloadFile(bytes, estimatePdfFilename(new Date().toISOString(), work.uuid));
+      setShareNote(t("pdf.downloaded"));
+    } catch {
+      setShareNote(t("share.error"));
+    }
+  }
 
   /** Persists the room with the updated manual edits and a fresh snapshot (F-12). */
   async function persist(nextEdits: ManualEditData[], nextAdjustments: AdjustmentsParams): Promise<void> {
@@ -143,6 +182,21 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       <p className="muted">
         {t("result.room")}: {room.name}
       </p>
+
+      <div className="row-actions">
+        <Button onClick={() => void shareRoomPdf()}>{t("pdf.share")}</Button>
+        <Button kind="secondary" onClick={() => void downloadRoomPdf()}>
+          {t("pdf.download")}
+        </Button>
+        <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>
+          {t("pdf.open")}
+        </a>
+      </div>
+      {shareNote !== null && (
+        <p className="muted" role="status">
+          {shareNote}
+        </p>
+      )}
 
       {estimate.effective.length === 0 && <div className="empty">{t("result.noWorks")}</div>}
 
@@ -233,7 +287,7 @@ function LineCard({
 
   const sourceLabel = t(SOURCE_KEYS[line.source]);
   const priceDisplay =
-    line.unitPriceExact !== null ? formatMinor(minorFromExact(line.unitPriceExact)) : "—";
+    line.unitPriceExact !== null ? formatMinor(minorFromExactQty(line.unitPriceExact)) : "—";
 
   return (
     <article className={`card line-card source-${line.source}`}>
@@ -307,9 +361,6 @@ function LineCard({
 
 // Hidden (suppressed) lines have no card; the restore-all control lives in
 // the suppressed-count note.
-function minorFromExact(q: { num: string; den: string }): bigint {
-  return roundHalfUpBigInt(fromExactQty(q));
-}
 
 function AddManualLine({ onAdd, nextSlot }: { onAdd: (edit: ManualEditData) => void; nextSlot: () => string }) {
   const [open, setOpen] = useState(false);
