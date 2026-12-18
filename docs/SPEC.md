@@ -21,7 +21,14 @@ timeout with a versioned cache, strict CSP, an accessibility pass
 44px touch targets, AA contrast, axe-core audit), code split by domain
 (workflow split into tax/params/estimate/edits/totals; calculator forms
 extracted from RoomScreen), and release finalization: version 3 shown
-in Settings, the full suite green.
+in Settings, the full suite green. Release 4 (all four stages) added:
+data-safety hardening (PBKDF2 600k backup encryption with password
+confirmation and a strength indicator, HTML-only SW shell cache,
+clock-skew-safe trash purge, verified backup reminder), the paint and
+putty calculators (PA-T03-US), the per-project procurement list with
+CSV export, room templates (Dexie v6) and price-list CSV
+import/export — release finalization: version 4 shown in Settings,
+the full suite green.
 The earlier build followed the then-locked "US only,
 no tax" restriction; rev 1.2 supersedes it — acceptance (APP_REVIEW.md)
 returned the build on exactly this point, and the core was kept.
@@ -47,7 +54,7 @@ returned the build on exactly this point, and the core was kept.
 ```
 src/core/       pure domain: rational, units, money, tax, geometry, calc (no React)
 src/app/        React UI, formatting per regional snapshot, workflow bridge
-src/data/       region registry, US defaults + metric defaults, Dexie schema (v3)
+src/data/       region registry, US defaults + metric defaults, Dexie schema (v6)
 src/i18n/       typed en-US resources (I18N-01 subset; es/ru/pl arrive with their locales)
 docs/           this spec + formula provenance journal
 ```

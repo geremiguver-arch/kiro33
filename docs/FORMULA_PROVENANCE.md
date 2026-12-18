@@ -81,6 +81,12 @@ regression (entry #22, layer A) stays untouched as the donor-shape check.
 
 ## License notes
 
+**Release 4 finalization (stage 5)** — record entries:
+
+| # | Direction | Donor | Source file | Symbol | Source units | Source formula | Source test | Decision | Changes | New test |
+|---|-----------|-------|-------------|--------|--------------|----------------|-------------|----------|---------|----------|
+| 49 | Release 4 finalization (stage 5) | — (no new donor formula) | — | — | — | — | — | Record | package.json version 4 per the owner rule (ordinal integers only, no suffixes); settings show it through the existing package.json import (one source of truth); docs updated (README scope, SPEC status + Dexie v6 layout, ROADMAP shipped-items checkmarks, this journal); release-3 review follow-up closed in PRs #16–#17, live phone check remains with the owner; full gate green: tsc strict, ESLint, Vitest 432/432, production build + verify-precache | suite totals (432) reported in the release PR |
+
 - **BuildVision** (`buildvisionai-construction-calculators`) — MIT License,
   Copyright (c) 2024 BuildVision. Formulas #3–#4 are adaptations; the original
   MIT copyright notice is retained here per license terms.
