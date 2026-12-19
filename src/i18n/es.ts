@@ -536,4 +536,12 @@ export const es: Dictionary = {
   "templates.works": "{count} trabajo(s)",
   "templates.unitMismatch": "La plantilla se creó en unidades «{template}»; este proyecto usa «{project}». Los parámetros se copiarán tal cual.",
   "templates.nameFromRoom": "Plantilla: {room}",
+
+  // v5 stage 1: demo mode (Payhip two-build distribution)
+  "common.close": "Cerrar",
+  "demo.banner": "Versión demo. La versión completa — $5",
+  "demo.buy": "Comprar la versión completa",
+  "demo.dialog": "Esta es la versión demo. La versión completa — $5",
+  "demo.unavailable": "No disponible en la versión demo",
+  "demo.pdfNote": "Descargar, imprimir y compartir están deshabilitados en la versión demo.",
 };

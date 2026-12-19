@@ -46,6 +46,7 @@ import { formatBytes } from "../model/format";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
 import { BottomNav, Button, ConfirmDialog, SaveStatusBadge, TextField, type SaveStatus } from "../components";
+import { isDemoMode } from "../../demo";
 
 const READINESS_KEYS: Record<OfflineReadiness, "settings.offlineReady" | "settings.offlinePreparing" | "settings.offlineUnsupported"> = {
   ready: "settings.offlineReady",
@@ -386,6 +387,9 @@ export function SettingsScreen() {
       <section>
         <h2>{t("backup.title")}</h2>
         <p className="muted">{t("backup.hint")}</p>
+        {isDemoMode() && <p className="muted">{t("demo.unavailable")}</p>}
+        {!isDemoMode() && (
+        <>
         {backupDays !== undefined && (
           <p className="muted" role="status">
             {backupDays === null ? t("backup.lastExportNever") : t("backup.lastExportDays", { count: backupDays })}
@@ -505,6 +509,8 @@ export function SettingsScreen() {
               </Button>
             </div>
           </div>
+        )}
+        </>
         )}
       </section>
 

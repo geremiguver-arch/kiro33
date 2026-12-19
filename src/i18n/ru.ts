@@ -536,4 +536,12 @@ export const ru: Dictionary = {
   "templates.works": "работ: {count}",
   "templates.unitMismatch": "Шаблон создан в системе единиц «{template}», проект использует «{project}». Параметры работ будут скопированы как есть.",
   "templates.nameFromRoom": "Шаблон: {room}",
+
+  // v5 stage 1: demo mode (Payhip two-build distribution)
+  "common.close": "Закрыть",
+  "demo.banner": "Демо-версия. Полная версия — $5",
+  "demo.buy": "Купить полную версию",
+  "demo.dialog": "Это демо-версия. Полная версия — $5",
+  "demo.unavailable": "Недоступно в демо-версии",
+  "demo.pdfNote": "Скачивание, печать и отправка отключены в демо-версии.",
 };

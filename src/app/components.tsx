@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t, type MessageKey } from "../i18n";
 import { parseCountInput, parseUserNumber, type CountErrorCode } from "../core/units";
 import { formatMinor } from "./model/workflow";
+import { buyUrl } from "../demo";
 import type { TraceStep } from "../core/calc";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -221,15 +222,27 @@ export function Select<T extends string>({
  * Localized buttons, focus trap with focus returned to the trigger, Esc and
  * backdrop click cancel, aria-modal dialog semantics. Follows the
  * inline-confirm pattern of the project list.
+ *
+ * v5: optional `children` render between the message and the buttons — the
+ * demo upsell dialog puts its purchase link there; the focus trap treats
+ * links as focusable so the anchor stays inside the cycle.
  */
 export function ConfirmDialog({
   message,
   danger = false,
+  children,
+  confirmLabel,
+  cancel = true,
   onConfirm,
   onCancel,
 }: {
   message: string;
   danger?: boolean;
+  children?: ReactNode;
+  /** Localized confirm-button label; defaults to common.confirm. */
+  confirmLabel?: string;
+  /** False hides the cancel button (the demo upsell closes without a choice). */
+  cancel?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -249,9 +262,9 @@ export function ConfirmDialog({
       onCancel();
       return;
     }
-    // Focus trap: only the two dialog buttons are focusable.
+    // Focus trap: the two dialog buttons and any link content are focusable.
     if (event.key !== "Tab" || dialogRef.current === null) return;
-    const focusables = dialogRef.current.querySelectorAll<HTMLElement>("button");
+    const focusables = dialogRef.current.querySelectorAll<HTMLElement>("button,a[href]");
     if (focusables.length === 0) return;
     const first = focusables[0]!;
     const last = focusables[focusables.length - 1]!;
@@ -275,13 +288,16 @@ export function ConfirmDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <p className="dialog-message">{message}</p>
+        {children}
         <div className="row-actions">
           <button type="button" className={`btn ${danger ? "btn-danger" : "btn-primary"}`} ref={confirmButtonRef} onClick={onConfirm}>
-            {t("common.confirm")}
+            {confirmLabel ?? t("common.confirm")}
           </button>
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
-            {t("common.cancel")}
-          </button>
+          {cancel && (
+            <button type="button" className="btn btn-secondary" onClick={onCancel}>
+              {t("common.cancel")}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -380,5 +396,34 @@ export function BottomNav({ current }: { current: "projects" | "prices" | "setti
         </a>
       ))}
     </nav>
+  );
+}
+
+/**
+ * The purchase link (v5): VITE_BUY_URL in a new tab. Renders NOTHING when
+ * the URL is unset — never a dead link; the demo texts still carry the price.
+ */
+export function BuyLink({ label, className = "btn btn-primary" }: { label: string; className?: string }) {
+  const url = buyUrl();
+  if (url === null) return null;
+  return (
+    <a className={className} href={url} target="_blank" rel="noopener">
+      {label}
+    </a>
+  );
+}
+
+/**
+ * The persistent demo banner (v5 stage 1): rendered by the demo build only,
+ * never closable. Sticky at the top of the flow — it occupies layout space,
+ * so it never overlaps content; colors meet the AA contrast the axe audit
+ * checks elsewhere.
+ */
+export function DemoBanner() {
+  return (
+    <div className="demo-banner" role="note">
+      <span>{t("demo.banner")}</span>
+      <BuyLink label={t("demo.buy")} className="demo-banner-link" />
+    </div>
   );
 }
