@@ -64,7 +64,7 @@ function precacheServiceWorker(): Plugin {
       // REQUIRED when both builds ship on ONE hosting domain under different
       // paths (sw.js sits at every scope root): without the variant in the
       // name the two workers could fight over one cache
-      // (smetamaster-5-demo-<hash> / smetamaster-5-full-<hash>).
+      // (smetamaster-5.1-demo-<hash> / smetamaster-5.1-full-<hash>).
       const appVersion: unknown = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8")).version;
       if (typeof appVersion !== "string" || appVersion === "") {
         throw new Error("precache-service-worker: package.json has no string version");

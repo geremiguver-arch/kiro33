@@ -41,10 +41,27 @@ Offline check: open the preview, load the page once, then switch the
 browser to offline and reload — the app comes back from the service-worker
 cache; Settings shows "Ready for offline use".
 
-## Builds & selling (release 5)
+## Builds & selling (release 5.1)
 
-Two shippable builds come from ONE codebase, selected at build time by
-`src/demo.ts`:
+Release 5.1 is a fix release on top of release 5 (the version number is
+«5.1» per the owner's explicit instruction for THIS release — it
+supersedes the bare-ordinal rule for the number itself). Three fixes
+shipped after release 5:
+
+1. **Demo PDF watermark on the room-result screen** — the room-result
+   PDF path (and every other PDF path) goes through the single
+   `maybeAddDemoWatermark` gate, so a demo build can no longer produce
+   an unmarked PDF; the demo ResultScreen hides the PDF buttons with an
+   explanation instead.
+2. **Demo duplication under the limit** — duplicating a project in the
+   demo build is now gated by the same demo limits as creating one, so
+   duplication can no longer sneak past the project cap as a «New»
+   project.
+3. **Stabilized a flaky test** — the backup-encryption test no longer
+   depends on timing-sensitive crypto output.
+
+Two shippable builds still come from ONE codebase, selected at build
+time by `src/demo.ts`:
 
 | | `npm run build:demo` | `npm run build:full` |
 |---|---|---|
@@ -76,8 +93,8 @@ can share ONE domain under different paths (e.g. `/` for the demo,
 `/full/` for the full app) because the service-worker cache name carries
 the build variant:
 
-- `smetamaster-cache-5-demo-<hash>` (demo build),
-- `smetamaster-cache-5-full-<hash>` (full build),
+- `smetamaster-cache-5.1-demo-<hash>` (demo build),
+- `smetamaster-cache-5.1-full-<hash>` (full build),
 
 so a worker of one build can never pick up the other build's bundle — the
 decision and its reasoning are recorded in `docs/SPEC.md` (release 5).
