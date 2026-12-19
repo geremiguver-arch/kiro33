@@ -11,8 +11,8 @@
  * CACHE-VER: the cache name carries the app version from package.json, the
  * build variant ("demo" when VITE_DEMO=1, else "full") and a build-injected
  * content hash of the precache list (see the precache-service-worker plugin
- * in vite.config.ts) — `smetamaster-cache-5.1-demo-<hash>` /
- * `smetamaster-cache-5.1-full-<hash>`. The variant prefix is REQUIRED when the
+ * in vite.config.ts) — `smetamaster-cache-6-demo-<hash>` /
+ * `smetamaster-cache-6-full-<hash>`. The variant prefix is REQUIRED when the
  * demo and the full build ship on ONE hosting domain under different paths:
  * sw.js sits at every scope root, and without the variant in the name two
  * workers could fight over one cache. Every build owns its cache and

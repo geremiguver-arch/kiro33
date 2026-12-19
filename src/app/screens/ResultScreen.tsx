@@ -123,7 +123,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
 
   /** Room-level PDF from the same snapshot structures the screen renders —
    * one block per work, so the project document never loses a saved work.
-   * v5.1: the bytes go through the shared demo watermark gate, like every
+   * v6: the bytes go through the shared demo watermark gate, like every
    * other export path. */
   const roomPdfBytes = async (): Promise<Uint8Array> =>
     buildRoomPdfBytes(project, room, workStates.map((ws) => ws.work), prices);
@@ -223,7 +223,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       </p>
 
       <div className="row-actions">
-        {/* v5.1 demo: the room PDF exports are gated like the project PDF —
+        {/* v6 demo: the room PDF exports are gated like the project PDF —
             the bytes are always watermarked and the export buttons are hidden. */}
         {!isDemoMode() && <Button onClick={() => void shareRoomPdf()}>{t("pdf.share")}</Button>}
         {!isDemoMode() && (
@@ -284,7 +284,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
 }
 
 /**
- * The room-level PDF handed out by Share/Download (v5.1, exported): built
+ * The room-level PDF handed out by Share/Download (v6, exported): built
  * from the same per-work inputs the screen renders, then passed through the
  * shared demo watermark gate — module-level so the mode tests exercise the
  * exact bytes the buttons produce.

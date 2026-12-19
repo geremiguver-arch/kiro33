@@ -15,7 +15,7 @@ const COLOR = rgb(0.4, 0.4, 0.4);
 const OPACITY = 0.18;
 
 /**
- * v5.1: the ONE demo gate over finished PDF bytes — every export path
+ * v6: the ONE demo gate over finished PDF bytes — every export path
  * (PdfScreen preview, ResultScreen share/download) goes through it, so no
  * demo exit can hand out unmarked bytes. The full build is a pass-through.
  */

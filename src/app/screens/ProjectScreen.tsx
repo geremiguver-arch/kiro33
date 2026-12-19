@@ -190,7 +190,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   }
 
   /**
-   * v5.1: the demo also caps duplication — the same upsell dialog as creation
+   * v6: the demo also caps duplication — the same upsell dialog as creation
    * (a duplicated project would exceed the cap like a new one would).
    */
   async function duplicateAllowed(): Promise<boolean> {

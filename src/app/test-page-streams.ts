@@ -1,5 +1,5 @@
 /**
- * Test-only helper (v5.1): the decoded text-drawing operators of every page
+ * Test-only helper (v6): the decoded text-drawing operators of every page
  * of a PDF, so the mode tests can assert the DEMO watermark layer directly.
  * Imported by tests only — never by app code, so pdf-lib never enters the
  * app bundle through it.

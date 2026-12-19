@@ -47,18 +47,19 @@ below; everything else stays deferred.
   and SmetaMaster-v5-full.zip (sources + dist-full)~~ — release-5 stage 3,
   this PR.
 
-## Shipped in release 5.1 (fix release)
+## Shipped in release 6 (fix release, renumbered from 5.1)
 
 - ~~Demo PDF watermark on the room-result screen: one
   `maybeAddDemoWatermark` gate across every PDF path~~ — PR #24.
 - ~~Demo project duplication gated by the demo limits like «New»~~ — PR #24.
 - ~~Stabilized the flaky backup-encryption test~~ — PR #24.
-- ~~Version «5.1» per the owner's explicit instruction for this release;
-  SW cache names `smetamaster-cache-5.1-demo-<hash>` /
-  `smetamaster-cache-5.1-full-<hash>` (variant distinction unchanged)~~ —
+- ~~Version «6» per the owner's bare-ordinal rule (the compound «5.1» was a
+  one-off exception the owner reverted; the renumbering changes the number
+  only, no content changes); SW cache names `smetamaster-cache-6-demo-<hash>` /
+  `smetamaster-cache-6-full-<hash>` (variant distinction unchanged)~~ —
   this PR.
-- ~~Rebuilt and re-shipped the archives SmetaMaster-v5.1-demo.zip and
-  SmetaMaster-v5.1-full.zip from the fixed codebase~~ — this PR.
+- ~~Rebuilt and re-shipped the archives SmetaMaster-v6-demo.zip and
+  SmetaMaster-v6-full.zip from the renumbered codebase~~ — this PR.
 
 ## Engineering backlog (from the release 3 work)
 

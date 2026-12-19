@@ -56,9 +56,9 @@ dist-full) and gates BOTH builds.
 `public/manifest.webmanifest` is NOT mutated at build time — the demo and
 the full build install as separate PWAs because each build lives at its
 own hosting path/scope (and already uses a separate IndexedDB via
-`dbName()` in src/demo.ts). The package version is «5.1» per the owner's
-explicit instruction for the 5.1 release (the bare-ordinal rule applies
-to the next release unless the owner says otherwise);
+`dbName()` in src/demo.ts). The package version is «6» per the owner's bare-ordinal numbering rule —
+release 6 is the renumbered former 5.1 (renumbering only, no content
+changes);
 the demo/full suffixes exist only in the archive FILE names.
 
 The earlier build followed the then-locked "US only,

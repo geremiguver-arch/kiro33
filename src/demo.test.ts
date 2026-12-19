@@ -58,7 +58,7 @@ describe("demo switch", () => {
     expect(demo.buyUrl()).toBe("https://smetamaster.payhip.com/");
   });
 
-  it("the owner's exact Payhip URL passes through verbatim (v5.1 repackage)", async () => {
+  it("the owner's exact Payhip URL passes through verbatim (v6 repackage)", async () => {
     vi.stubEnv("VITE_BUY_URL", "https://payhip.com/b/jhFx3");
     const demo = await import("./demo");
     expect(demo.buyUrl()).toBe("https://payhip.com/b/jhFx3");

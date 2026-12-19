@@ -41,12 +41,11 @@ Offline check: open the preview, load the page once, then switch the
 browser to offline and reload — the app comes back from the service-worker
 cache; Settings shows "Ready for offline use".
 
-## Builds & selling (release 5.1)
+## Builds & selling (release 6)
 
-Release 5.1 is a fix release on top of release 5 (the version number is
-«5.1» per the owner's explicit instruction for THIS release — it
-supersedes the bare-ordinal rule for the number itself). Three fixes
-shipped after release 5:
+Release 6 is the fix release formerly numbered 5.1: the owner returned to
+bare ordinal numbers, so the number is now «6» — the renumbering changes
+the number only, no content changes. Three fixes shipped after release 5:
 
 1. **Demo PDF watermark on the room-result screen** — the room-result
    PDF path (and every other PDF path) goes through the single
@@ -76,7 +75,7 @@ time by `src/demo.ts`:
 | Buy banner with the price | shown (links to `VITE_BUY_URL`) | never shown |
 | IndexedDB | `smetamaster-demo` | `smetamaster` |
 
-The version number is a bare «5» in both builds (the owner numbering rule:
+The version number is a bare «6» in both builds (the owner numbering rule:
 ordinal integers, no suffixes in the NUMBER). The demo/full distinction
 lives only in the archive names and the build variant of the service-worker
 cache (see below). Set `VITE_BUY_URL` to the Payhip page when building the
@@ -93,8 +92,8 @@ can share ONE domain under different paths (e.g. `/` for the demo,
 `/full/` for the full app) because the service-worker cache name carries
 the build variant:
 
-- `smetamaster-cache-5.1-demo-<hash>` (demo build),
-- `smetamaster-cache-5.1-full-<hash>` (full build),
+- `smetamaster-cache-6-demo-<hash>` (demo build),
+- `smetamaster-cache-6-full-<hash>` (full build),
 
 so a worker of one build can never pick up the other build's bundle — the
 decision and its reasoning are recorded in `docs/SPEC.md` (release 5).

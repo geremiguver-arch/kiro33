@@ -160,7 +160,7 @@ describe("demo build", () => {
       if (!projectRecord || !roomRecord) throw new Error("seed records missing");
       const works = await repo.worksOfRoom(projectId, "res-bytes-1");
       const prices = await repo.loadPriceMap();
-      // The exact bytes the share/download buttons hand out (v5.1).
+      // The exact bytes the share/download buttons hand out (v6).
       const bytes = await buildRoomPdfBytes(projectRecord, roomRecord, works, prices);
       const pages = await pageTextStreams(bytes);
       expect(pages.length).toBeGreaterThanOrEqual(1);
@@ -208,7 +208,7 @@ describe("demo build", () => {
     expect(screen.getByText(enUS["demo.unavailable"])).toBeTruthy();
   });
 
-  it("points the banner and upsell buy links at the owner's exact Payhip URL (v5.1 repackage)", async () => {
+  it("points the banner and upsell buy links at the owner's exact Payhip URL (v6 repackage)", async () => {
     // buyUrl() is read at render time, so the owner URL can be stubbed here
     // without re-importing the modules built in beforeAll.
     vi.stubEnv("VITE_BUY_URL", "https://payhip.com/b/jhFx3");
