@@ -207,4 +207,25 @@ describe("demo build", () => {
     expect(screen.queryByRole("button", { name: enUS["prices.export"] })).toBeNull();
     expect(screen.getByText(enUS["demo.unavailable"])).toBeTruthy();
   });
+
+  it("points the banner and upsell buy links at the owner's exact Payhip URL (v5.1 repackage)", async () => {
+    // buyUrl() is read at render time, so the owner URL can be stubbed here
+    // without re-importing the modules built in beforeAll.
+    vi.stubEnv("VITE_BUY_URL", "https://payhip.com/b/jhFx3");
+    location.hash = "#/";
+    await act(async () => {
+      render(<App />);
+    });
+    const bannerLink = screen.getByRole("link", { name: enUS["demo.buy"] }) as HTMLAnchorElement;
+    expect(bannerLink.href).toBe("https://payhip.com/b/jhFx3");
+    cleanup();
+    // The limit dialog (upsell) carries the same URL.
+    render(<ProjectsScreen />);
+    await screen.findByText("First");
+    fireEvent.click(screen.getByRole("button", { name: enUS["projects.new"] }));
+    await screen.findByText(enUS["demo.dialog"]);
+    const dialogLink = screen.getByRole("link", { name: enUS["demo.buy"] }) as HTMLAnchorElement;
+    expect(dialogLink.href).toBe("https://payhip.com/b/jhFx3");
+    vi.unstubAllEnvs();
+  });
 });
