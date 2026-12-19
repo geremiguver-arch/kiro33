@@ -28,7 +28,38 @@ clock-skew-safe trash purge, verified backup reminder), the paint and
 putty calculators (PA-T03-US), the per-project procurement list with
 CSV export, room templates (Dexie v6) and price-list CSV
 import/export — release finalization: version 4 shown in Settings,
-the full suite green.
+the full suite green. Release 5 (all three stages) added the
+Payhip-sales shape: demo mode as a build flag (stage 1, PR #21), the
+install/about screens and tablet layout (stage 2, PR #22), and the
+final stage: `npm run build:demo` (VITE_DEMO=1 → dist-demo/) and
+`npm run build:full` (→ dist-full/), version «5» shown in Settings and
+About through the existing package.json import, the README
+"Builds & selling" section with the reviewer acceptance checklist, and
+the shippable archives SmetaMaster-v5-demo.zip / SmetaMaster-v5-full.zip.
+
+### Release 5: SW cache of the two builds (decision)
+
+Both builds may ship on ONE hosting domain under different paths, and
+`sw.js` is served at every scope root — a worker of one build could
+therefore register over the other and read from the wrong cache. The
+cache name now carries the app version from package.json AND the build
+variant AND the existing content hash of the precache list (vite.config.ts,
+BUILD-VARIANT): `smetamaster-cache-5-demo-<hash>` /
+`smetamaster-cache-5-full-<hash>`. The variant makes the separation
+explicit and greppable in DevTools; the content hash keeps every update
+replacing exactly one cache. `scripts/verify-precache.mjs` accepts the
+dist directory (`npm run build:demo` / `build:full` pass dist-demo /
+dist-full) and gates BOTH builds.
+
+### Release 5: manifest (decision)
+
+`public/manifest.webmanifest` is NOT mutated at build time — the demo and
+the full build install as separate PWAs because each build lives at its
+own hosting path/scope (and already uses a separate IndexedDB via
+`dbName()` in src/demo.ts). The package version stays the bare «5» per
+the owner numbering rule (ordinal integers, no suffixes in the NUMBER);
+the demo/full suffixes exist only in the archive FILE names.
+
 The earlier build followed the then-locked "US only,
 no tax" restriction; rev 1.2 supersedes it — acceptance (APP_REVIEW.md)
 returned the build on exactly this point, and the core was kept.

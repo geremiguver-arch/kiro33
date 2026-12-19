@@ -13,7 +13,9 @@ import { defineConfig, type Plugin } from "vitest/config";
  * and reports completion to the app, which gates "Ready for offline use".
  */
 function precacheServiceWorker(): Plugin {
-  const distDir = resolve(import.meta.dirname, "dist");
+  // BUILD-VARIANT: the output dir follows the CLI (--outDir dist-demo /
+  // dist-full / default dist) so each build stamps its own sw.js.
+  let outDir = resolve(import.meta.dirname, "dist");
   const publicDir = resolve(import.meta.dirname, "public");
   const assetPaths: string[] = [];
 
@@ -27,6 +29,9 @@ function precacheServiceWorker(): Plugin {
   return {
     name: "precache-service-worker",
     apply: "build",
+    configResolved(config) {
+      outDir = resolve(import.meta.dirname, config.build.outDir);
+    },
     generateBundle(_options, bundle) {
       for (const file of Object.values(bundle)) {
         assetPaths.push(`/${file.fileName}`);
@@ -37,7 +42,7 @@ function precacheServiceWorker(): Plugin {
       const rootDir = resolve(import.meta.dirname);
       for (const name of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
         const source = join(rootDir, name);
-        if (existsSync(source)) copyFileSync(source, join(distDir, name));
+        if (existsSync(source)) copyFileSync(source, join(outDir, name));
       }
 
       // public/ files are copied to dist/ outside the bundle map.
@@ -46,20 +51,33 @@ function precacheServiceWorker(): Plugin {
         .filter((path) => path !== "/sw.js");
       const precache = [...new Set(["/", "/index.html", "/manifest.webmanifest", ...assetPaths, ...publicPaths])].sort();
 
-      const swPath = join(distDir, "sw.js");
+      const swPath = join(outDir, "sw.js");
       const sw = readFileSync(swPath, "utf8");
       // CACHE-VER: the cache version is a hash over the precache list AND
       // the contents of every precached file in dist/ — any content change
       // (hashed chunks, index.html, manifest) produces a new cache name, and
       // activate deletes the previous cache, so caches never accumulate
       // between updates.
+      // BUILD-VARIANT: the version is prefixed with the app version from
+      // package.json and the build variant ("demo" when VITE_DEMO=1, else
+      // "full"), so the demo and the full build never share a cache name —
+      // REQUIRED when both builds ship on ONE hosting domain under different
+      // paths (sw.js sits at every scope root): without the variant in the
+      // name the two workers could fight over one cache
+      // (smetamaster-5-demo-<hash> / smetamaster-5-full-<hash>).
+      const appVersion: unknown = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8")).version;
+      if (typeof appVersion !== "string" || appVersion === "") {
+        throw new Error("precache-service-worker: package.json has no string version");
+      }
+      const variant = process.env.VITE_DEMO === "1" ? "demo" : "full";
       const hash = createHash("sha256");
+      hash.update(`${appVersion}\n${variant}\n`);
       for (const path of precache) {
         hash.update(path);
-        const file = path === "/" ? join(distDir, "index.html") : join(distDir, path);
+        const file = path === "/" ? join(outDir, "index.html") : join(outDir, path);
         hash.update(readFileSync(file));
       }
-      const cacheVersion = hash.digest("hex").slice(0, 12);
+      const cacheVersion = `${appVersion}-${variant}-${hash.digest("hex").slice(0, 12)}`;
       writeFileSync(
         swPath,
         sw.replace(

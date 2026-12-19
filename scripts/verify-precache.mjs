@@ -11,7 +11,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-const distDir = resolve(import.meta.dirname, "..", "dist");
+// Optional argument: which dist to verify. Defaults to dist/ (the plain
+// `npm run build`); `build:demo`/`build:full` pass dist-demo / dist-full so
+// BOTH builds get the precache gate.
+const distDir = resolve(import.meta.dirname, "..", process.argv[2] ?? "dist");
 
 function listFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
