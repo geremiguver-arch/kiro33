@@ -57,9 +57,10 @@ export function PdfScreen({ projectId }: { projectId: string }) {
         const { renderEstimatePdf } = await import("../../pdf/render");
         const rendered = await renderEstimatePdf(data);
         // v5 demo: the watermark is a layer over the finished bytes —
-        // the PDF engine never knows about the demo mode.
-        const { addDemoWatermark } = await import("../../pdf/demo-watermark");
-        const bytes = isDemoMode() ? await addDemoWatermark(rendered) : rendered;
+        // the PDF engine never knows about the demo mode. The shared gate
+        // (v5.1) is the one demo exit every PDF path goes through.
+        const { maybeAddDemoWatermark } = await import("../../pdf/demo-watermark");
+        const bytes = await maybeAddDemoWatermark(rendered);
         setPdfBytes(bytes);
         url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
         setBlobUrl(url);

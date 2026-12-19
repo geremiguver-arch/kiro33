@@ -13,12 +13,16 @@ import { App } from "./App";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ProjectScreen } from "./screens/ProjectScreen";
 import { PdfScreen } from "./screens/PdfScreen";
+import { ResultScreen } from "./screens/ResultScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
 import { ProcurementScreen } from "./screens/ProcurementScreen";
 import { createProject, saveRoomWithWorks } from "../data/repo";
 import { db, type RoomRecord } from "../data/db";
 import { DEFAULT_PLASTER_PARAMS } from "./model/workflow";
+import { pageTextStreams } from "./test-page-streams";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 vi.unstubAllEnvs();
 
@@ -41,6 +45,18 @@ function room(projectId: string, uuid: string, order: number): RoomRecord {
 afterEach(() => {
   cleanup();
 });
+
+/** Serves the real bundled Noto faces for the PDF renderer inside jsdom. */
+function stubFontFetch(): void {
+  const realFetch = globalThis.fetch.bind(globalThis);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL): Promise<Response> => {
+    const path = new URL(String(input), "https://localhost").pathname;
+    if (path === "/fonts/NotoSans-Regular.ttf" || path === "/fonts/NotoSans-Bold.ttf") {
+      return new Response(readFileSync(join(process.cwd(), "public", path)));
+    }
+    return realFetch(input as RequestInfo);
+  });
+}
 
 describe("full build", () => {
   it("keeps the original database name", () => {
@@ -85,6 +101,68 @@ describe("full build", () => {
     expect(screen.getByRole("button", { name: enUS["pdf.share"] })).toBeTruthy();
     expect(screen.getByRole("button", { name: enUS["pdf.download"] })).toBeTruthy();
     expect(screen.getByRole("button", { name: enUS["pdf.print"] })).toBeTruthy();
+  });
+
+  it("keeps the room result share and download buttons", async () => {
+    const projectId = await createProject("Result full", "");
+    await saveRoomWithWorks({
+      room: room(projectId, "fr-result-1", 0),
+      works: [{ params: { ...DEFAULT_PLASTER_PARAMS, workUuid: "fr-result-work-1" }, manualEdits: [], calculator: "PL", resultJson: null }],
+    });
+    render(<ResultScreen projectId={projectId} roomId="fr-result-1" />);
+    await screen.findByText("Room 1");
+    expect(screen.getByRole("button", { name: enUS["pdf.share"] })).toBeTruthy();
+    expect(screen.getByRole("button", { name: enUS["pdf.download"] })).toBeTruthy();
+    expect(screen.queryByText(enUS["demo.pdfNote"])).toBeNull();
+  });
+
+  it("downloads the room result PDF without the watermark", async () => {
+    stubFontFetch();
+    const blobs: Blob[] = [];
+    const realCreate = URL.createObjectURL;
+    const realRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = ((blob: Blob) => {
+      blobs.push(blob);
+      return "blob:mock";
+    }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = () => {};
+    try {
+      const projectId = await createProject("Result download full", "");
+      await saveRoomWithWorks({
+        room: room(projectId, "fr-result-dl-1", 0),
+        works: [{ params: { ...DEFAULT_PLASTER_PARAMS, workUuid: "fr-result-dl-work-1" }, manualEdits: [], calculator: "PL", resultJson: null }],
+      });
+      render(<ResultScreen projectId={projectId} roomId="fr-result-dl-1" />);
+      await screen.findByText("Room 1");
+      fireEvent.click(screen.getByRole("button", { name: enUS["pdf.download"] }));
+      await screen.findByText(enUS["pdf.downloaded"]);
+      // A pending PdfScreen preview from an earlier test of this file may also
+      // land here (its dynamic import resolves late) — every captured blob is
+      // a full-mode PDF, so ALL of them must be watermark-free.
+      expect(blobs.length).toBeGreaterThan(0);
+      for (const blob of blobs) {
+        const blobPages = await pageTextStreams(new Uint8Array(await blob.arrayBuffer()));
+        expect(blobPages.length).toBeGreaterThan(0);
+        for (const text of blobPages) expect(text).not.toContain("DEMO");
+      }
+    } finally {
+      URL.createObjectURL = realCreate;
+      URL.revokeObjectURL = realRevoke;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("allows duplication — no dialog", async () => {
+    const projectId = await createProject("Dup full", "");
+    render(<ProjectScreen projectId={projectId} />);
+    await screen.findByRole("button", { name: enUS["common.duplicate"] });
+    // Other tests of this file already seeded projects — only the DELTA matters.
+    const before = await db.projects.count();
+    fireEvent.click(screen.getByRole("button", { name: enUS["common.duplicate"] }));
+    await waitFor(async () => {
+      expect(await db.projects.count()).toBe(before + 1);
+    });
+    expect(screen.queryByText(enUS["demo.dialog"])).toBeNull();
   });
 
   it("keeps backup export and import", async () => {
