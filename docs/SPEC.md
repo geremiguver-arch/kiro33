@@ -382,3 +382,46 @@ plus pre-v4 import; CSV primitives (delimiter detection, quoted cells,
 integer-vs-decimal price, comma decimal, slug ids), per-line rejections,
 empty and header-only files, replace/add apply and the export→import
 round-trip.
+
+## v5 stage 1 — demo mode (two builds from one codebase)
+
+The Payhip distribution ships TWO builds from the SAME code: the demo
+(`VITE_DEMO=1` at build time) and the full product (no flag — behavior is
+exactly v4: no banner, no limits, no changes anywhere). One module owns
+every demo constant: **`src/demo.ts`** — `DEMO_LIMITS = { maxProjects: 1,
+maxRoomsPerProject: 2 }`, the two IndexedDB names, the flag reader
+`isDemoMode()` and the purchase URL reader `buyUrl()`. It lives at `src/`
+(not `src/app/`) because `src/data/db.ts` needs the database name without
+inverting the data→app layering. All readers resolve the build environment
+at call time, which is what makes the flag stubbable in tests.
+
+**Locked decisions (v5 stage 1):**
+
+- **Database names** — the Dexie name is build-parameterized in the
+  constructor: `smetamaster-demo` vs `smetamaster`. No new Dexie version:
+  demo and full share every migration and never mix data.
+- **Missing `VITE_BUY_URL`** — the buy button is HIDDEN, never rendered as
+  a dead link; the banner and the upsell dialog still state the price in
+  text. The URL is never hardcoded anywhere in the code.
+- **Disabled features UX** — controls are HIDDEN and replaced by one muted
+  note («Not available in the demo version» / localized in the four
+  locales) at the spot where the controls lived: backup export/import on
+  Settings (password fields included — they only serve export), price CSV
+  import/export on the price screen, purchase-list CSV on procurement.
+  Hiding (not disabling) was chosen: a disabled button invites an attempt;
+  a note explains without a dead end.
+- **PDF watermark** — a layer over the finished bytes
+  (`src/pdf/demo-watermark.ts`), applied by PdfScreen in the demo build
+  only; `render.ts` knows nothing about the demo. A 96pt translucent
+  (opacity 0.18) diagonal «DEMO» on every page in standard Helvetica-Bold;
+  reading the estimate stays unimpaired. Download/print/share buttons are
+  hidden in the demo.
+- **Creation caps** — the second project and the third room (template
+  application included — it creates a room) open the shared ConfirmDialog
+  restyled as the upsell («This is the demo version. The full version — $5»
+  + buy link, close button instead of confirm/cancel). Caps count alive
+  records; trash records do not consume the quota.
+- **Banner** — sticky at the top of the app shell flow (it occupies layout
+  space, so nothing overlaps), never closable, `role="note"`, AA contrast.
+- **Untouched invariants** — `src/core/` has zero diff; the 432 v4 tests
+  are unmodified; the package version stays «4» until the final stage.

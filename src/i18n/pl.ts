@@ -536,4 +536,12 @@ export const pl: Dictionary = {
   "templates.works": "prac: {count}",
   "templates.unitMismatch": "Szablon utworzono w jednostkach „{template}”, projekt używa „{project}”. Parametry prac zostaną skopiowane bez zmian.",
   "templates.nameFromRoom": "Szablon: {room}",
+
+  // v5 stage 1: demo mode (Payhip two-build distribution)
+  "common.close": "Zamknij",
+  "demo.banner": "Wersja demo. Pełna wersja — $5",
+  "demo.buy": "Kup pełną wersję",
+  "demo.dialog": "To wersja demo. Pełna wersja — $5",
+  "demo.unavailable": "Niedostępne w wersji demo",
+  "demo.pdfNote": "Pobieranie, drukowanie i udostępnianie są wyłączone w wersji demo.",
 };

@@ -10,7 +10,8 @@ import { createProject, duplicateProject, loadLastBackupExportAt, loadPriceMap, 
 import { backupReminderOverdue, daysSinceExport } from "../../data/backup";
 import { estimateFromRecords } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
-import { Button, BottomNav } from "../components";
+import { DEMO_LIMITS, isDemoMode } from "../../demo";
+import { BottomNav, BuyLink, ConfirmDialog, Button } from "../components";
 
 interface ProjectRow {
   project: ProjectRecord;
@@ -29,6 +30,8 @@ export function ProjectsScreen() {
   const [renameValue, setRenameValue] = useState("");
   /** Full days since the last backup export; undefined while loading, null when never exported. */
   const [backupDays, setBackupDays] = useState<number | null | undefined>(undefined);
+  // v5 stage 1: the demo caps projects — a creation attempt past the cap opens the upsell dialog.
+  const [demoLimit, setDemoLimit] = useState(false);
 
   async function refresh(): Promise<void> {
     const prices = await loadPriceMap();
@@ -70,6 +73,16 @@ export function ProjectsScreen() {
     setAddress("");
     setCreating(false);
     await refresh();
+  }
+
+  /** v5: true when creation may proceed; in the demo past the cap, opens the upsell dialog. */
+  function creationAllowed(): boolean {
+    if (!isDemoMode() || rows === null) return true;
+    if (rows.length >= DEMO_LIMITS.maxProjects) {
+      setDemoLimit(true);
+      return false;
+    }
+    return true;
   }
 
   if (rows === null) {
@@ -167,6 +180,7 @@ export function ProjectsScreen() {
               <Button
                 kind="secondary"
                 onClick={() => {
+                  if (!creationAllowed()) return;
                   void duplicateProject(project.uuid, `${project.name} (copy)`).then(() => refresh());
                 }}
               >
@@ -201,7 +215,25 @@ export function ProjectsScreen() {
           </div>
         </div>
       ) : (
-        <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button>
+        <Button
+          onClick={() => {
+            if (creationAllowed()) setCreating(true);
+          }}
+        >
+          {t("projects.new")}
+        </Button>
+      )}
+
+      {demoLimit && (
+        <ConfirmDialog
+          message={t("demo.dialog")}
+          confirmLabel={t("common.close")}
+          cancel={false}
+          onConfirm={() => setDemoLimit(false)}
+          onCancel={() => setDemoLimit(false)}
+        >
+          <BuyLink label={t("demo.buy")} />
+        </ConfirmDialog>
       )}
 
       <BottomNav current="projects" />

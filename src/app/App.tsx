@@ -15,7 +15,9 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { TrashScreen } from "./screens/TrashScreen";
 import { useRoute } from "./router";
 import { t, getUiLocale, subscribeUiLocale } from "../i18n";
+import { isDemoMode } from "../demo";
 import { applyUpdate, onUpdateAvailable } from "./pwa";
+import { DemoBanner } from "./components";
 
 /** §9.1: a ready service-worker update surfaces as a notice, never auto-applies. */
 function UpdateNotice() {
@@ -76,6 +78,7 @@ export function App() {
   })();
   return (
     <div ref={screenRef} tabIndex={-1} style={{ outline: "none" }}>
+      {isDemoMode() && <DemoBanner />}
       <UpdateNotice />
       {screen}
     </div>

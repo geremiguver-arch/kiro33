@@ -21,7 +21,8 @@ import { applyRoomTemplate, listRoomTemplates, type RoomTemplateSummary } from "
 import { regionProfile } from "../../data/regions";
 import { areaDisplay, estimateFromRecords, projectTaxSpec, computeRoomSummary } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
-import { BackBar, BottomNav, Button, ConfirmDialog, NumField, SaveStatusBadge, Toggle } from "../components";
+import { BackBar, BottomNav, BuyLink, Button, ConfirmDialog, NumField, SaveStatusBadge, Toggle } from "../components";
+import { DEMO_LIMITS, isDemoMode } from "../../demo";
 import type { MinorUnit } from "../../core/money";
 import type { TaxMode } from "../../core/tax";
 import type { SaveStatus } from "../components";
@@ -52,6 +53,8 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   const [templates, setTemplates] = useState<RoomTemplateSummary[]>([]);
   const [pendingTemplate, setPendingTemplate] = useState<RoomTemplateSummary | null>(null);
   const [templateApplied, setTemplateApplied] = useState(false);
+  // v5 stage 1: the demo caps rooms — a creation attempt past the cap opens the upsell dialog.
+  const [demoLimit, setDemoLimit] = useState(false);
 
   // The effect re-runs whenever refresh changes — refresh itself depends only
   // on projectId, so this stays equivalent to the old [projectId] trigger
@@ -150,6 +153,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
   }
 
   async function addRoom(): Promise<void> {
+    if (!roomCreationAllowed()) return;
     const existing = await db.rooms.where("projectUuid").equals(projectId).toArray();
     const room: RoomRecord = metric
       ? {
@@ -185,6 +189,16 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     location.hash = `#/project/${projectId}/room/${room.uuid}`;
   }
 
+  /** v5: true when room creation may proceed; in the demo past the cap, opens the upsell dialog. */
+  function roomCreationAllowed(): boolean {
+    if (!isDemoMode() || rows === null) return true;
+    if (rows.length >= DEMO_LIMITS.maxRoomsPerProject) {
+      setDemoLimit(true);
+      return false;
+    }
+    return true;
+  }
+
   async function deleteRoom(roomUuid: string): Promise<void> {
     // v3: soft delete — the room and its works move to the trash and stay
     // restorable from Settings → Trash.
@@ -195,6 +209,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
 
   /** Applies a template through the confirmed flow; navigates to the new room. */
   function applyTemplate(template: RoomTemplateSummary): void {
+    if (!roomCreationAllowed()) return;
     setPendingTemplate(template);
   }
 
@@ -456,6 +471,17 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           }}
           onCancel={() => setPendingTemplate(null)}
         />
+      )}
+      {demoLimit && (
+        <ConfirmDialog
+          message={t("demo.dialog")}
+          confirmLabel={t("common.close")}
+          cancel={false}
+          onConfirm={() => setDemoLimit(false)}
+          onCancel={() => setDemoLimit(false)}
+        >
+          <BuyLink label={t("demo.buy")} />
+        </ConfirmDialog>
       )}
       <BottomNav current="projects" />
     </main>

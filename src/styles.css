@@ -21,6 +21,34 @@
   border-bottom: 1px solid #d5d9e0;
 }
 
+/* v5 stage 1: the persistent demo banner. Sticky in the flow — it occupies
+   layout space, so it never overlaps content. Colors: #8a5300 on #fff4e0
+   and the #0a4dbb link both clear the AA contrast bar. */
+.demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+  background: #fff4e0;
+  border-bottom: 1px solid #e8c78a;
+  color: #8a5300;
+  font-size: 0.95rem;
+}
+
+.demo-banner-link {
+  color: #0a4dbb;
+  font-weight: 600;
+  text-decoration: underline;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
 /* SmetaMaster stage 3 — mobile-first (F-13). 320px: no horizontal scroll,
    large touch targets, estimate as cards; desktop stays clean. */
 

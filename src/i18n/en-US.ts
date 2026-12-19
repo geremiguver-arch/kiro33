@@ -532,6 +532,14 @@ export const enUS = {
   "templates.works": "{count} work(s)",
   "templates.unitMismatch": "The template was authored in {template} units; this project uses {project}. Work parameters will be copied as-is.",
   "templates.nameFromRoom": "Template: {room}",
+
+  // v5 stage 1: demo mode (Payhip two-build distribution)
+  "common.close": "Close",
+  "demo.banner": "Demo version. Full version — $5",
+  "demo.buy": "Buy the full version",
+  "demo.dialog": "This is the demo version. The full version — $5",
+  "demo.unavailable": "Not available in the demo version",
+  "demo.pdfNote": "Download, print and share are disabled in the demo version.",
 } as const;
 
 export type MessageKey = keyof typeof enUS;

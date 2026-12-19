@@ -14,6 +14,7 @@ import { t, type MessageKey } from "../../i18n";
 import { db, type PriceItemRecord } from "../../data/db";
 import { loadPriceMap, savePriceMinor } from "../../data/repo";
 import { applyPriceCsv, exportPriceCsv, parsePriceCsv, type PriceCsvParseResult, type PriceImportMode } from "../../data/price-csv";
+import { isDemoMode } from "../../demo";
 import { DEFAULT_PRICE_LIST } from "../../data/defaults";
 import { downloadFile } from "../share";
 import { formatMinor, parseMoneyMinor, type PriceMap } from "../model/workflow";
@@ -174,6 +175,9 @@ export function PriceListScreen() {
       <section>
         <h2>{t("prices.import")}</h2>
         <p className="muted">{t("prices.header")}</p>
+        {isDemoMode() ? (
+          <p className="muted">{t("demo.unavailable")}</p>
+        ) : (
         <div className="row-actions">
           <Button kind="secondary" onClick={() => importInput.current?.click()}>
             {t("prices.import")}
@@ -182,6 +186,7 @@ export function PriceListScreen() {
             {t("prices.export")}
           </Button>
         </div>
+        )}
         <input
           ref={importInput}
           type="file"

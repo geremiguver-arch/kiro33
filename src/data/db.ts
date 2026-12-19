@@ -36,9 +36,15 @@
  * store-shape change, so the version bump is required; the upgrade creates
  * the empty store and touches no existing record. Price CSV import fields
  * (name/category/unit on price records) are non-indexed and ride along.
+ *
+ * Version 7 is NOT introduced for v5 stage 1: the demo build parameterizes
+ * only the DATABASE NAME (src/demo.ts dbName() — "smetamaster-demo" vs
+ * "smetamaster"), so demo and full never mix data while sharing every
+ * migration untouched.
  */
 
 import Dexie, { type Table } from "dexie";
+import { dbName } from "../demo";
 import type { EstimateGroupId } from "../core/calc";
 import type { CurrencyCode, FormatLocale, RegionId, TaxMode, TaxType, UnitSystem } from "./regions";
 
@@ -218,7 +224,8 @@ export class SmetaMasterDb extends Dexie {
   roomTemplates!: Table<RoomTemplateRecord, string>;
 
   constructor() {
-    super("smetamaster");
+    // v5 stage 1: the name is build-parameterized — demo and full data stay apart.
+    super(dbName());
     this.version(1).stores({
       projects: "uuid, updatedAt, name",
       rooms: "uuid, projectUuid, order",

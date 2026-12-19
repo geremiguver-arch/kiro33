@@ -18,6 +18,7 @@ import { projectPurchaseList, type PurchaseList } from "../model/procurement";
 import type { MessageKey } from "../../i18n";
 import { BackBar, Button } from "../components";
 import { downloadFile } from "../share";
+import { isDemoMode } from "../../demo";
 
 const CATALOG_LABELS: Readonly<Record<string, MessageKey>> = {
   "plaster-mix-bag": "price.plaster-mix-bag",
@@ -156,7 +157,11 @@ export function ProcurementScreen({ projectId }: { projectId: string }) {
         </p>
       )}
 
-      {list.rows.length > 0 && (
+      {list.rows.length > 0 && isDemoMode() && (
+        <p className="muted">{t("demo.unavailable")}</p>
+      )}
+
+      {list.rows.length > 0 && !isDemoMode() && (
         <div className="row-actions">
           <Button
             kind="secondary"

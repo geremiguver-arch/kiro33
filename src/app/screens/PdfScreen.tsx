@@ -11,6 +11,7 @@ import { loadPriceMap, loadProfile } from "../../data/repo";
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { documentDateFor, estimatePdfFilename, projectLabeler, projectPdfRooms } from "../../pdf/estimatePdfInput";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
+import { isDemoMode } from "../../demo";
 import { BackBar, BottomNav, Button } from "../components";
 
 export function PdfScreen({ projectId }: { projectId: string }) {
@@ -54,7 +55,11 @@ export function PdfScreen({ projectId }: { projectId: string }) {
         setDraft(data.draft);
         // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).
         const { renderEstimatePdf } = await import("../../pdf/render");
-        const bytes = await renderEstimatePdf(data);
+        const rendered = await renderEstimatePdf(data);
+        // v5 demo: the watermark is a layer over the finished bytes —
+        // the PDF engine never knows about the demo mode.
+        const { addDemoWatermark } = await import("../../pdf/demo-watermark");
+        const bytes = isDemoMode() ? await addDemoWatermark(rendered) : rendered;
         setPdfBytes(bytes);
         url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }));
         setBlobUrl(url);
@@ -115,23 +120,30 @@ export function PdfScreen({ projectId }: { projectId: string }) {
           {t("pdf.previewError")}
         </p>
       )}
-      <div className="row-actions">
-        <Button onClick={() => void share()} disabled={pdfBytes === null}>
-          {t("pdf.share")}
-        </Button>
-        <Button
-          kind="secondary"
-          disabled={pdfBytes === null}
-          onClick={() => {
-            if (pdfBytes !== null) downloadFile(pdfBytes, filename);
-          }}
-        >
-          {t("pdf.download")}
-        </Button>
-        <Button kind="secondary" onClick={print} disabled={pdfBytes === null}>
-          {t("pdf.print")}
-        </Button>
-      </div>
+      {!isDemoMode() && (
+        <div className="row-actions">
+          <Button onClick={() => void share()} disabled={pdfBytes === null}>
+            {t("pdf.share")}
+          </Button>
+          <Button
+            kind="secondary"
+            disabled={pdfBytes === null}
+            onClick={() => {
+              if (pdfBytes !== null) downloadFile(pdfBytes, filename);
+            }}
+          >
+            {t("pdf.download")}
+          </Button>
+          <Button kind="secondary" onClick={print} disabled={pdfBytes === null}>
+            {t("pdf.print")}
+          </Button>
+        </div>
+      )}
+      {isDemoMode() && (
+        <p className="muted" role="note">
+          {t("demo.pdfNote")}
+        </p>
+      )}
       {shareNote !== null && <p className="muted">{shareNote}</p>}
       {blobUrl === null && !failed && (
         <p className="muted" aria-busy="true">
