@@ -32,6 +32,21 @@ below; everything else stays deferred.
 - ~~Room templates~~ — PR #19, Dexie schema v6.
 - ~~Price CSV import/export~~ — PR #19.
 
+## Shipped in release 5 (Payhip sales shape)
+
+- ~~Demo mode as a build flag~~ — PR #21 (VITE_DEMO, DEMO_LIMITS, separate
+  demo database, DEMO PDF watermark, buy banner).
+- ~~Install screen, About screen, tablet layout~~ — PR #22.
+- ~~Demo/full build scripts (`build:demo`/`build:full` into dist-demo/ and
+  dist-full/), variant service-worker cache names
+  (`smetamaster-cache-5-demo-<hash>` / `smetamaster-cache-5-full-<hash>`)~~ —
+  release-5 stage 3, this PR.
+- ~~Version «5» (bare number per the owner rule), README "Builds & selling"
+  with the reviewer acceptance checklist~~ — release-5 stage 3, this PR.
+- ~~Shippable archives SmetaMaster-v5-demo.zip (dist-demo + INSTALL-HOSTING)
+  and SmetaMaster-v5-full.zip (sources + dist-full)~~ — release-5 stage 3,
+  this PR.
+
 ## Engineering backlog (from the release 3 work)
 
 - **axe-core coverage could widen** beyond the main screens (PDF screen is

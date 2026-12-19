@@ -1,12 +1,14 @@
 {
   "name": "smetamaster",
   "private": true,
-  "version": "4",
+  "version": "5",
   "type": "module",
   "description": "SmetaMaster — offline-first construction estimate PWA",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/verify-precache.mjs",
+    "build:demo": "tsc --noEmit && VITE_DEMO=1 vite build --outDir dist-demo && node scripts/verify-precache.mjs dist-demo",
+    "build:full": "tsc --noEmit && vite build --outDir dist-full && node scripts/verify-precache.mjs dist-full",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",

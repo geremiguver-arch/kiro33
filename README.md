@@ -31,6 +31,8 @@ npm run dev      # Vite dev server on http://localhost:5173
 npm test         # Vitest suite (core + workflow + persistence + PDF + backup)
 npm run lint     # ESLint over src/, public/ and scripts/ (react-hooks, fetch restriction)
 npm run build    # tsc --noEmit + production build into dist/ + precache verification
+npm run build:demo  # VITE_DEMO=1 build into dist-demo/ + precache verification
+npm run build:full  # full build (no flag) into dist-full/ + precache verification
 npm run check    # lint + build + test — the full gate before a push
 npm run preview  # serve dist/ — the PWA install/offline behavior needs this
 ```
@@ -38,6 +40,66 @@ npm run preview  # serve dist/ — the PWA install/offline behavior needs this
 Offline check: open the preview, load the page once, then switch the
 browser to offline and reload — the app comes back from the service-worker
 cache; Settings shows "Ready for offline use".
+
+## Builds & selling (release 5)
+
+Two shippable builds come from ONE codebase, selected at build time by
+`src/demo.ts`:
+
+| | `npm run build:demo` | `npm run build:full` |
+|---|---|---|
+| Flag | `VITE_DEMO=1` | none |
+| Output | `dist-demo/` | `dist-full/` |
+| Project limit | 1 project | unlimited |
+| Rooms per project | 2 | unlimited |
+| PDF pages | "DEMO" watermark on every page | none |
+| Backup export/import | disabled | available (§9.3) |
+| Price CSV import/export | disabled | available |
+| Procurement list | disabled | available |
+| Buy banner with the price | shown (links to `VITE_BUY_URL`) | never shown |
+| IndexedDB | `smetamaster-demo` | `smetamaster` |
+
+The version number is a bare «5» in both builds (the owner numbering rule:
+ordinal integers, no suffixes in the NUMBER). The demo/full distinction
+lives only in the archive names and the build variant of the service-worker
+cache (see below). Set `VITE_BUY_URL` to the Payhip page when building the
+demo — the buy button links there; unset it HIDES the button (never a dead
+link), while the banner still states the price in text:
+
+```bash
+VITE_BUY_URL="https://payhip.com/…" npm run build:demo
+```
+
+Static hosting: any host serving files over HTTPS works — upload the
+CONTENTS of `dist-demo/` (or `dist-full/`) to the site root. Both builds
+can share ONE domain under different paths (e.g. `/` for the demo,
+`/full/` for the full app) because the service-worker cache name carries
+the build variant:
+
+- `smetamaster-cache-5-demo-<hash>` (demo build),
+- `smetamaster-cache-5-full-<hash>` (full build),
+
+so a worker of one build can never pick up the other build's bundle — the
+decision and its reasoning are recorded in `docs/SPEC.md` (release 5).
+Install identity is separate because each build lives at its own scope.
+
+### Reviewer acceptance checklist
+
+```bash
+npm ci && npm run check && npm run build:demo && npm run build:full
+```
+
+1. `npm run check` is green (tsc strict + ESLint + the full test suite +
+   the plain build with precache verification).
+2. Both variant builds are green, `verify-precache` passes on each
+   (16 paths precached per build at release 5).
+3. Demo limits reproduce: create 2 projects — the second is refused; add a
+   3rd room — refused; every PDF page carries the "DEMO" watermark; backup
+   export/import, price CSV import/export and the procurement list are
+   absent; the buy banner with the price is visible.
+4. The full build has none of the above restrictions and no banner.
+5. `sw.js` in `dist-demo/` says `__CACHE_VERSION__ = "5-demo-…"`, in
+   `dist-full/` — `"5-full-…"`.
 
 ## Architecture
 

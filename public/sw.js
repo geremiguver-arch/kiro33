@@ -8,10 +8,16 @@
  * answers); other assets go cache-first. A new worker waits until the user
  * confirms the update notice (SKIP_WAITING).
  *
- * CACHE-VER: the cache name carries a build-injected content hash of the
- * precache list (see the precache-service-worker plugin in vite.config.ts),
- * so every build owns its cache and activate deletes the previous ones —
- * caches never accumulate between updates.
+ * CACHE-VER: the cache name carries the app version from package.json, the
+ * build variant ("demo" when VITE_DEMO=1, else "full") and a build-injected
+ * content hash of the precache list (see the precache-service-worker plugin
+ * in vite.config.ts) — `smetamaster-cache-5-demo-<hash>` /
+ * `smetamaster-cache-5-full-<hash>`. The variant prefix is REQUIRED when the
+ * demo and the full build ship on ONE hosting domain under different paths:
+ * sw.js sits at every scope root, and without the variant in the name two
+ * workers could fight over one cache. Every build owns its cache and
+ * activate deletes the previous ones — caches never accumulate between
+ * updates.
  *
  * The Vite build (see the precache-service-worker plugin in vite.config.ts)
  * replaces the marker line below with the cache version and the asset list
