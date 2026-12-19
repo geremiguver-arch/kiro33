@@ -18,7 +18,7 @@ import { isDemoMode } from "../../demo";
 import { DEFAULT_PRICE_LIST } from "../../data/defaults";
 import { downloadFile } from "../share";
 import { formatMinor, parseMoneyMinor, type PriceMap } from "../model/workflow";
-import { BottomNav, Button, ConfirmDialog, MoneyField, Select } from "../components";
+import { BottomNav, Button, ConfirmDialog, DemoPaywallDialog, MoneyField, Select } from "../components";
 
 
 const PRICE_LABEL_KEYS = {
@@ -89,6 +89,9 @@ export function PriceListScreen() {
   const [pendingApply, setPendingApply] = useState(false);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [importError, setImportError] = useState(false);
+  // v7 stage B: the price list is a paywall feature — in the demo the whole
+  // screen is a trigger: a friendly dialog explains, editing stays blocked.
+  const [paywall, setPaywall] = useState(false);
 
   useEffect(() => {
     void refresh();
@@ -161,6 +164,8 @@ export function PriceListScreen() {
       <h1>{t("prices.title")}</h1>
       <p className="warning">{t("prices.demoNote")}</p>
 
+      {isDemoMode() && paywall && <DemoPaywallDialog onClose={() => setPaywall(false)} />}
+
       {rows.map((row) => {
         const current = BigInt(prices.get(row.id) ?? row.priceMinor);
         // v7 stage A: an untouched draft shows the current price — the field
@@ -187,7 +192,7 @@ export function PriceListScreen() {
                 value={draft}
                 onChange={(v) => onDraftChange(row.id, v)}
               />
-              <Button onClick={() => void save(row.id)} disabled={parsedDraft === null || unchanged}>
+              <Button onClick={() => (isDemoMode() ? setPaywall(true) : void save(row.id))} disabled={parsedDraft === null || unchanged}>
                 {t("common.save")}
               </Button>
             </div>

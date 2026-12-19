@@ -18,7 +18,7 @@ describe("demo switch", () => {
     expect(demo.isDemoMode()).toBe(false);
     expect(demo.dbName()).toBe("smetamaster");
     expect(demo.dbName()).toBe(demo.FULL_DB_NAME);
-    expect(demo.DEMO_LIMITS).toEqual({ maxProjects: 1, maxRoomsPerProject: 2 });
+    expect(demo.DEMO_LIMITS).toEqual({ maxProjects: 1, maxRoomsPerProject: 1 });
   });
 
   it("demo build: VITE_DEMO=1 flips the flag and the database name", async () => {

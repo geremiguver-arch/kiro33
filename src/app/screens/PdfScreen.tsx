@@ -12,7 +12,7 @@ import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { documentDateFor, estimatePdfFilename, projectLabeler, projectPdfRooms } from "../../pdf/estimatePdfInput";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { isDemoMode } from "../../demo";
-import { BackBar, BottomNav, Button } from "../components";
+import { BackBar, BottomNav, Button, DemoPaywallDialog } from "../components";
 
 export function PdfScreen({ projectId }: { projectId: string }) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
@@ -21,6 +21,10 @@ export function PdfScreen({ projectId }: { projectId: string }) {
   const [failed, setFailed] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  // v7 stage B: export/share/print are paywall TRIGGERS in the demo — the
+  // buttons stay visible, a click opens the friendly paywall dialog instead
+  // of exporting. The watermarked preview itself stays free.
+  const [paywall, setPaywall] = useState(false);
 
   const uiLocale = useSyncExternalStore(subscribeUiLocale, getUiLocale);
   useEffect(() => {
@@ -96,15 +100,25 @@ export function PdfScreen({ projectId }: { projectId: string }) {
     setShareNote(noteFor(outcome));
   }
 
-  function print(): void {
-    const frame = document.querySelector<HTMLIFrameElement>("iframe.pdf-frame");
-    // The embedded viewer owns printing; when the browser refuses, the PDF
-    // downloads so the user can print from a viewer (§9.2 fallback).
-    if (frame?.contentWindow) {
-      frame.contentWindow.print();
-    } else if (pdfBytes !== null) {
-      downloadFile(pdfBytes, filename);
+  function paywalled(action: () => void): void {
+    if (isDemoMode()) {
+      setPaywall(true);
+      return;
     }
+    action();
+  }
+
+  function print(): void {
+    paywalled(() => {
+      const frame = document.querySelector<HTMLIFrameElement>("iframe.pdf-frame");
+      // The embedded viewer owns printing; when the browser refuses, the PDF
+      // downloads so the user can print from a viewer (§9.2 fallback).
+      if (frame?.contentWindow) {
+        frame.contentWindow.print();
+      } else if (pdfBytes !== null) {
+        downloadFile(pdfBytes, filename);
+      }
+    });
   }
 
   return (
@@ -121,30 +135,31 @@ export function PdfScreen({ projectId }: { projectId: string }) {
           {t("pdf.previewError")}
         </p>
       )}
-      {!isDemoMode() && (
-        <div className="row-actions">
-          <Button onClick={() => void share()} disabled={pdfBytes === null}>
-            {t("pdf.share")}
-          </Button>
-          <Button
-            kind="secondary"
-            disabled={pdfBytes === null}
-            onClick={() => {
+      <div className="row-actions">
+        <Button onClick={() => paywalled(() => void share())} disabled={pdfBytes === null}>
+          {t("pdf.share")}
+        </Button>
+        <Button
+          kind="secondary"
+          disabled={pdfBytes === null}
+          onClick={() =>
+            paywalled(() => {
               if (pdfBytes !== null) downloadFile(pdfBytes, filename);
-            }}
-          >
-            {t("pdf.download")}
-          </Button>
-          <Button kind="secondary" onClick={print} disabled={pdfBytes === null}>
-            {t("pdf.print")}
-          </Button>
-        </div>
-      )}
+            })
+          }
+        >
+          {t("pdf.download")}
+        </Button>
+        <Button kind="secondary" onClick={print} disabled={pdfBytes === null}>
+          {t("pdf.print")}
+        </Button>
+      </div>
       {isDemoMode() && (
         <p className="muted" role="note">
           {t("demo.pdfNote")}
         </p>
       )}
+      {paywall && <DemoPaywallDialog onClose={() => setPaywall(false)} />}
       {shareNote !== null && <p className="muted">{shareNote}</p>}
       {blobUrl === null && !failed && (
         <p className="muted" aria-busy="true">

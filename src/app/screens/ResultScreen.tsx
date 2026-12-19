@@ -37,7 +37,7 @@ import { documentDateFor, estimatePdfFilename, projectLabeler, workPdfInput } fr
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { isDemoMode } from "../../demo";
-import { Amount, BackBar, BottomNav, Button, ErrorList, FlowStrip, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
+import { Amount, BackBar, BottomNav, Button, DemoPaywallDialog, ErrorList, FlowStrip, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
 import { workTitleOf } from "./result-title";
 
 const GROUP_KEYS = GROUP_LABEL_KEYS;
@@ -73,6 +73,10 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [workStates, setWorkStates] = useState<WorkState[] | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  // v7 stage B: room PDF share/download are paywall TRIGGERS in the demo —
+  // the buttons stay visible, a click opens the friendly paywall dialog
+  // instead of exporting.
+  const [paywall, setPaywall] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -227,14 +231,13 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       </p>
 
       <div className="row-actions">
-        {/* v6 demo: the room PDF exports are gated like the project PDF —
-            the bytes are always watermarked and the export buttons are hidden. */}
-        {!isDemoMode() && <Button onClick={() => void shareRoomPdf()}>{t("pdf.share")}</Button>}
-        {!isDemoMode() && (
-          <Button kind="secondary" onClick={() => void downloadRoomPdf()}>
-            {t("pdf.download")}
-          </Button>
-        )}
+        {/* v7 stage B demo: the room PDF exports are paywall triggers — the
+            buttons stay visible, a click opens the paywall dialog; the
+            watermarked preview stays free. */}
+        <Button onClick={() => (isDemoMode() ? setPaywall(true) : void shareRoomPdf())}>{t("pdf.share")}</Button>
+        <Button kind="secondary" onClick={() => (isDemoMode() ? setPaywall(true) : void downloadRoomPdf())}>
+          {t("pdf.download")}
+        </Button>
         <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>
           {t("pdf.open")}
         </a>
@@ -244,6 +247,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
           {t("demo.pdfNote")}
         </p>
       )}
+      {paywall && <DemoPaywallDialog onClose={() => setPaywall(false)} />}
       {shareNote !== null && (
         <p className="muted" role="status">
           {shareNote}

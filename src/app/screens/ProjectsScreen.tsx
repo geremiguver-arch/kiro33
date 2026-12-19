@@ -11,7 +11,7 @@ import { backupReminderOverdue, daysSinceExport } from "../../data/backup";
 import { estimateFromRecords } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
 import { DEMO_LIMITS, isDemoMode } from "../../demo";
-import { BottomNav, BuyLink, ConfirmDialog, Button, QuickEstimateButton } from "../components";
+import { BottomNav, Button, DemoPaywallDialog, QuickEstimateButton } from "../components";
 
 interface ProjectRow {
   project: ProjectRecord;
@@ -236,17 +236,7 @@ export function ProjectsScreen() {
         </Button>
       )}
 
-      {demoLimit && (
-        <ConfirmDialog
-          message={t("demo.dialog")}
-          confirmLabel={t("common.close")}
-          cancel={false}
-          onConfirm={() => setDemoLimit(false)}
-          onCancel={() => setDemoLimit(false)}
-        >
-          <BuyLink label={t("demo.buy")} />
-        </ConfirmDialog>
-      )}
+      {demoLimit && <DemoPaywallDialog onClose={() => setDemoLimit(false)} />}
 
       <BottomNav current="projects" />
     </main>

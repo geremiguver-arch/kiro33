@@ -78,7 +78,7 @@ describe("full build", () => {
     fireEvent.click(screen.getByRole("button", { name: enUS["projects.new"] }));
     // The creation form opens — no upsell dialog.
     await screen.findByPlaceholderText(enUS["projects.namePlaceholder"]);
-    expect(screen.queryByText(enUS["demo.dialog"])).toBeNull();
+    expect(screen.queryByText(enUS["demo.dialogTitle"])).toBeNull();
   });
 
   it("allows a third room — no dialog", async () => {
@@ -91,7 +91,7 @@ describe("full build", () => {
       const rooms = await db.rooms.where("projectUuid").equals(projectId).toArray();
       expect(rooms).toHaveLength(3);
     });
-    expect(screen.queryByText(enUS["demo.dialog"])).toBeNull();
+    expect(screen.queryByText(enUS["demo.dialogTitle"])).toBeNull();
   });
 
   it("keeps PDF download, print and share", async () => {
@@ -162,7 +162,7 @@ describe("full build", () => {
     await waitFor(async () => {
       expect(await db.projects.count()).toBe(before + 1);
     });
-    expect(screen.queryByText(enUS["demo.dialog"])).toBeNull();
+    expect(screen.queryByText(enUS["demo.dialogTitle"])).toBeNull();
   });
 
   it("keeps backup export and import", async () => {

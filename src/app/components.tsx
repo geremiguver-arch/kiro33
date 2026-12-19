@@ -458,6 +458,31 @@ export function BuyLink({ label, className = "btn btn-primary" }: { label: strin
 }
 
 /**
+ * The demo paywall dialog (v7 stage B): ONE dialog for every paywall
+ * trigger — exports, the second room/project, price list, procurement,
+ * templates, backup. Friendly: it names what the $5 full version adds and
+ * always leaves the user in control — "Keep exploring" closes it, nothing
+ * ever redirects automatically. Built on ConfirmDialog so the focus trap,
+ * Esc/backdrop handling and focus return stay identical everywhere.
+ */
+export function DemoPaywallDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <ConfirmDialog
+      message={t("demo.dialogTitle")}
+      confirmLabel={t("demo.keepExploring")}
+      cancel={false}
+      onConfirm={onClose}
+      onCancel={onClose}
+    >
+      <p className="dialog-body">{t("demo.dialogBody")}</p>
+      <div className="row-actions">
+        <BuyLink label={t("demo.buy")} />
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+/**
  * The persistent demo banner (v5 stage 1): rendered by the demo build only,
  * never closable. Sticky at the top of the flow — it occupies layout space,
  * so it never overlaps content. v7 stage A fix: the buy link is a compact
@@ -548,17 +573,7 @@ export function QuickEstimateButton(): JSX.Element {
       <button type="button" className="btn btn-gold btn-hero" onClick={onClick}>
         {t("home.quickEstimate")}
       </button>
-      {demoLimit && (
-        <ConfirmDialog
-          message={t("demo.dialog")}
-          confirmLabel={t("common.close")}
-          cancel={false}
-          onConfirm={() => setDemoLimit(false)}
-          onCancel={() => setDemoLimit(false)}
-        >
-          <BuyLink label={t("demo.buy")} />
-        </ConfirmDialog>
-      )}
+      {demoLimit && <DemoPaywallDialog onClose={() => setDemoLimit(false)} />}
     </>
   );
 }

@@ -14,6 +14,8 @@ import { t } from "../../i18n";
 import { db, type OpeningGroupData, type RoomRecord, type WorkRecord } from "../../data/db";
 import { loadPriceMap, savePriceMinor, saveRoomWithWorks, uuid, worksOfRoom } from "../../data/repo";
 import { saveRoomAsTemplate } from "../../data/templates";
+import { isDemoMode } from "../../demo";
+import { DemoPaywallDialog } from "../components";
 import {
   areaDisplay,
   computeRoomSummary,
@@ -52,6 +54,9 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [templateFlash, setTemplateFlash] = useState(false);
+  // v7 stage B: templates are a paywall feature — in the demo the save
+  // button is a trigger: a click opens the friendly paywall dialog.
+  const [templatePaywall, setTemplatePaywall] = useState(false);
   /** The last saved work records of this room — a template stores those. */
   const [savedWorks, setSavedWorks] = useState<WorkRecord[]>([]);
 
@@ -397,6 +402,10 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
           <Button
             kind="secondary"
             onClick={() => {
+              if (isDemoMode()) {
+                setTemplatePaywall(true);
+                return;
+              }
               setTemplateName(t("templates.nameFromRoom", { room: room.name }));
               setSavingTemplate(true);
             }}
@@ -433,6 +442,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         </section>
       )}
       {templateFlash && <p className="muted">{t("templates.saved")}</p>}
+      {templatePaywall && <DemoPaywallDialog onClose={() => setTemplatePaywall(false)} />}
 
       {pendingOpeningKind !== null && (
         <ConfirmDialog
