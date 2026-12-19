@@ -46,7 +46,7 @@ import { formatBytes } from "../model/format";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
 import { canPromptInstall, onInstallPromptAvailable, promptInstall } from "../install";
-import { BottomNav, Button, ConfirmDialog, SaveStatusBadge, TextField, type SaveStatus } from "../components";
+import { BottomNav, Button, ConfirmDialog, DemoPaywallDialog, SaveStatusBadge, TextField, type SaveStatus } from "../components";
 import { isDemoMode } from "../../demo";
 
 const READINESS_KEYS: Record<OfflineReadiness, "settings.offlineReady" | "settings.offlinePreparing" | "settings.offlineUnsupported"> = {
@@ -112,6 +112,9 @@ export function SettingsScreen() {
   const [pendingImport, setPendingImport] = useState<null | "add" | "replace">(null);
   // v5 stage 2: the direct-install button (beforeinstallprompt captured).
   const [promptReady, setPromptReady] = useState(canPromptInstall());
+  // v7 stage B: backup export/import is a paywall feature — in the demo the
+  // controls stay visible but a click opens the friendly paywall dialog.
+  const [paywall, setPaywall] = useState(false);
 
   useEffect(() => onInstallPromptAvailable(() => setPromptReady(true)), []);
 
@@ -405,8 +408,7 @@ export function SettingsScreen() {
       <section>
         <h2>{t("backup.title")}</h2>
         <p className="muted">{t("backup.hint")}</p>
-        {isDemoMode() && <p className="muted">{t("demo.unavailable")}</p>}
-        {!isDemoMode() && (
+        {isDemoMode() && paywall && <DemoPaywallDialog onClose={() => setPaywall(false)} />}
         <>
         {backupDays !== undefined && (
           <p className="muted" role="status">
@@ -449,11 +451,11 @@ export function SettingsScreen() {
         <div className="row-actions">
           <Button
             disabled={exportPassword !== "" && (!exportPasswordMeetsMinLength(exportPassword) || exportPassword !== exportPasswordConfirm)}
-            onClick={exportBackupFile}
+            onClick={() => (isDemoMode() ? setPaywall(true) : exportBackupFile())}
           >
             {t("backup.export")}
           </Button>
-          <Button kind="secondary" disabled={importing} onClick={() => importInput.current?.click()}>
+          <Button kind="secondary" disabled={importing} onClick={() => (isDemoMode() ? setPaywall(true) : importInput.current?.click())}>
             {importing ? t("backup.importing") : t("backup.import")}
           </Button>
           <input
@@ -529,7 +531,6 @@ export function SettingsScreen() {
           </div>
         )}
         </>
-        )}
       </section>
 
       {pendingImport !== null && preview !== null && (

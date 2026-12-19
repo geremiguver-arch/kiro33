@@ -115,7 +115,7 @@ describe("quick estimate", () => {
     await createProject("First", "");
     await renderAppPastWelcome();
     fireEvent.click(screen.getByRole("button", { name: enUS["home.quickEstimate"] }));
-    await screen.findByText(enUS["demo.dialog"]);
+    await screen.findByText(enUS["demo.dialogTitle"]);
     expect(await db.projects.count()).toBe(1);
   });
 });

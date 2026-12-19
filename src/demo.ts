@@ -14,10 +14,15 @@
  * separate databases require.
  */
 
-/** The demo limits: the single constant every demo gate reads. */
+/**
+ * The demo limits (v7 stage B): the single constant every demo gate reads.
+ * The calculation core is free — one project with one room; every gate
+ * beyond that (second room/project, exports, price list, procurement,
+ * templates, backup) is a paywall trigger, not a silent block.
+ */
 export const DEMO_LIMITS = {
   maxProjects: 1,
-  maxRoomsPerProject: 2,
+  maxRoomsPerProject: 1,
 } as const;
 
 /** IndexedDB names: demo and full never mix data. Dexie migrations are shared. */

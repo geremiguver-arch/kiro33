@@ -16,7 +16,7 @@ import { loadPriceMap, loadProjectData } from "../../data/repo";
 import { formatProjectMoney } from "../model/format";
 import { projectPurchaseList, type PurchaseList } from "../model/procurement";
 import type { MessageKey } from "../../i18n";
-import { BackBar, Button } from "../components";
+import { BackBar, Button, DemoPaywallDialog } from "../components";
 import { downloadFile } from "../share";
 import { isDemoMode } from "../../demo";
 
@@ -75,6 +75,10 @@ export function ProcurementScreen({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [list, setList] = useState<PurchaseList | null>(null);
   const [missing, setMissing] = useState(false);
+  // v7 stage B: the purchase list is a paywall feature — in the demo the
+  // list itself renders (the calculation stays visible) but the CSV export
+  // is a trigger: a click opens the friendly paywall dialog.
+  const [paywall, setPaywall] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -158,7 +162,14 @@ export function ProcurementScreen({ projectId }: { projectId: string }) {
       )}
 
       {list.rows.length > 0 && isDemoMode() && (
-        <p className="muted">{t("demo.unavailable")}</p>
+        <div className="row-actions">
+          <Button
+            kind="secondary"
+            onClick={() => setPaywall(true)}
+          >
+            {t("prices.export")}
+          </Button>
+        </div>
       )}
 
       {list.rows.length > 0 && !isDemoMode() && (
@@ -174,6 +185,8 @@ export function ProcurementScreen({ projectId }: { projectId: string }) {
           </Button>
         </div>
       )}
+
+      {paywall && <DemoPaywallDialog onClose={() => setPaywall(false)} />}
     </main>
   );
 }

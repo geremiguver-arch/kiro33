@@ -222,6 +222,14 @@ h3 {
   margin: 0 0 0.75rem;
 }
 
+/* v7 stage B: the friendly paywall dialog body — the paragraph between the
+   title and the buttons (what the $5 full version adds). */
+.dialog-body {
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+  color: var(--text-secondary, #445);
+}
+
 .confirm-text {
   font-size: 0.9rem;
   color: #8a1f1f;

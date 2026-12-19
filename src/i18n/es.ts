@@ -541,7 +541,9 @@ export const es: Dictionary = {
   "common.close": "Cerrar",
   "demo.banner": "Versión demo. La versión completa — $5",
   "demo.buy": "Comprar la versión completa",
-  "demo.dialog": "Esta es la versión demo. La versión completa — $5",
+  "demo.keepExploring": "Seguir explorando",
+  "demo.dialogTitle": "Esto está en la versión completa",
+  "demo.dialogBody": "Has llegado a una función de la versión completa. Por $5 obtienes habitaciones y proyectos ilimitados, exportación, impresión y compartir de PDF sin la marca de agua DEMO, la lista de precios, la lista de compras, las plantillas de habitaciones y la copia de seguridad.",
   "demo.unavailable": "No disponible en la versión demo",
   "demo.pdfNote": "Descargar, imprimir y compartir están deshabilitados en la versión demo.",
 

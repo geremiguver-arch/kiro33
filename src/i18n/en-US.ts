@@ -536,8 +536,10 @@ export const enUS = {
   // v5 stage 1: demo mode (Payhip two-build distribution)
   "common.close": "Close",
   "demo.banner": "Demo version. Full version — $5",
-  "demo.buy": "Buy the full version",
-  "demo.dialog": "This is the demo version. The full version — $5",
+  "demo.buy": "Buy full version",
+  "demo.keepExploring": "Keep exploring",
+  "demo.dialogTitle": "That one's in the full version",
+  "demo.dialogBody": "You've hit a feature of the full version. For $5 you get unlimited rooms and projects, PDF export, print and share without the DEMO watermark, the price list, the purchase list, room templates and backup.",
   "demo.unavailable": "Not available in the demo version",
   "demo.pdfNote": "Download, print and share are disabled in the demo version.",
 

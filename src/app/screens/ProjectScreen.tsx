@@ -21,7 +21,7 @@ import { applyRoomTemplate, listRoomTemplates, type RoomTemplateSummary } from "
 import { regionProfile } from "../../data/regions";
 import { areaDisplay, estimateFromRecords, projectTaxSpec, computeRoomSummary } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
-import { BackBar, BottomNav, BuyLink, Button, ConfirmDialog, NumField, SaveStatusBadge, Toggle } from "../components";
+import { BackBar, BottomNav, Button, ConfirmDialog, DemoPaywallDialog, NumField, SaveStatusBadge, Toggle } from "../components";
 import { DEMO_LIMITS, isDemoMode } from "../../demo";
 import type { MinorUnit } from "../../core/money";
 import type { TaxMode } from "../../core/tax";
@@ -220,8 +220,14 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     await refresh();
   }
 
-  /** Applies a template through the confirmed flow; navigates to the new room. */
+  /** Applies a template through the confirmed flow; navigates to the new room.
+   * v7 stage B: templates are a paywall feature — in the demo the apply
+   * button is a trigger: a click opens the friendly paywall dialog. */
   function applyTemplate(template: RoomTemplateSummary): void {
+    if (isDemoMode()) {
+      setDemoLimit(true);
+      return;
+    }
     if (!roomCreationAllowed()) return;
     setPendingTemplate(template);
   }
@@ -488,17 +494,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           onCancel={() => setPendingTemplate(null)}
         />
       )}
-      {demoLimit && (
-        <ConfirmDialog
-          message={t("demo.dialog")}
-          confirmLabel={t("common.close")}
-          cancel={false}
-          onConfirm={() => setDemoLimit(false)}
-          onCancel={() => setDemoLimit(false)}
-        >
-          <BuyLink label={t("demo.buy")} />
-        </ConfirmDialog>
-      )}
+      {demoLimit && <DemoPaywallDialog onClose={() => setDemoLimit(false)} />}
       <BottomNav current="projects" />
     </main>
   );
