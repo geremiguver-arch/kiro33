@@ -508,3 +508,24 @@ dd {
     flex-basis: 12rem;
   }
 }
+
+/* Tablet (v5 stage 2): 768/1024 px stay the same centered column — the app
+   is a phone-first single column; the column just gets more air. No fixed
+   widths above 768px exist on root containers, so there is no horizontal
+   scroll at either width. */
+@media (min-width: 768px) {
+  .app {
+    max-width: 48rem;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* v5 stage 2: install instructions — numbered steps inside the card look. */
+.install-steps ol {
+  margin: 0.4rem 0;
+  padding-left: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}

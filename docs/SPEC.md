@@ -425,3 +425,43 @@ at call time, which is what makes the flag stubbable in tests.
   space, so nothing overlaps), never closable, `role="note"`, AA contrast.
 - **Untouched invariants** — `src/core/` has zero diff; the 432 v4 tests
   are unmodified; the package version stays «4» until the final stage.
+
+## v5 stage 2 — install, about, tablet layout
+
+**Locked decisions (v5 stage 2):**
+
+- **Manifest `categories`** — `["business", "productivity"]`. The app's
+  purpose is professional estimate preparation for contractors (business
+  documents, client-facing PDFs), not a generic utility; «utilities» would
+  undersell the domain and hide the app from business-oriented store
+  shelves. `id: "/"` pins the identity so a future start_url change never
+  forks the installed app. `name`/`short_name` stay untouched.
+- **apple-touch-icon** — generated from the existing `icon-512.png`
+  (PIL LANCZOS resize to 180×180, flattened onto the manifest
+  background color because iOS renders the tile as-is): 
+  `public/icons/apple-touch-icon.png`, referenced with
+  `sizes="180x180"` in index.html.
+- **Install button** — the `beforeinstallprompt` event is captured once at
+  boot (`src/app/install.ts`), held in a module variable (never on
+  `window`), `preventDefault()`-ed so Chrome's own infobar does not fight
+  the in-app button. `prompt()` runs on click; the browser-side promise is
+  not stored. Without the event (iOS Safari always, desktop Safari/Firefox)
+  the button is hidden and only the instructions show.
+- **Platform instructions** — user-agent detection (`installPlatform`):
+  iPhone/iPad (incl. iPadOS 13+ desktop-class UA with touch points) get the
+  Safari share-sheet steps first, Android gets the Chrome menu steps first;
+  the other platform is a collapsed block. Desktop shows both blocks.
+- **About screen** — static, no data reads, no external requests: purpose,
+  plain-text privacy policy («data does not leave the device»), explicit-
+  export-only backup note, the engineering disclaimer, and the version from
+  package.json (the same import the Settings screen uses).
+- **Tablet layout (768/1024 px)** — the app stays a centered single column:
+  the `.app` root is fluid (max-width + `margin: 0 auto`, no fixed widths),
+  the global `box-sizing: border-box` reset keeps padding inside it, and a
+  `min-width: 768px` media query only widens the column to 48rem. Verified
+  by a static CSS audit (`src/app/tablet-layout.test.ts`: fluid root, no
+  fixed width >768px anywhere, tablet query present) — jsdom performs no
+  layout, so the visual pass is the author's manual `vite preview` check at
+  both widths.
+- **Untouched invariants** — `src/core/` has zero diff; all 457 v4/stage-1
+  tests are unmodified; the package version stays «4» until the final stage.

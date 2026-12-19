@@ -13,6 +13,8 @@ import { ProcurementScreen } from "./screens/ProcurementScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { TrashScreen } from "./screens/TrashScreen";
+import { InstallScreen } from "./screens/InstallScreen";
+import { AboutScreen } from "./screens/AboutScreen";
 import { useRoute } from "./router";
 import { t, getUiLocale, subscribeUiLocale } from "../i18n";
 import { isDemoMode } from "../demo";
@@ -66,6 +68,10 @@ export function App() {
       return <SettingsScreen />;
     case "trash":
       return <TrashScreen />;
+    case "install":
+      return <InstallScreen />;
+    case "about":
+      return <AboutScreen />;
     case "unknown":
       return (
         <main className="app">
