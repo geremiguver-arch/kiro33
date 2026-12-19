@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { db, type OpeningGroupData, type RoomRecord, type WorkRecord } from "../../data/db";
-import { loadPriceMap, saveRoomWithWorks, uuid, worksOfRoom } from "../../data/repo";
+import { loadPriceMap, savePriceMinor, saveRoomWithWorks, uuid, worksOfRoom } from "../../data/repo";
 import { saveRoomAsTemplate } from "../../data/templates";
 import {
   areaDisplay,
@@ -32,7 +32,7 @@ import {
 import { serializeSnapshot } from "../model/snapshot";
 import { LIMITS } from "../../core/units";
 import { WALL_IDS, type WallId } from "../../core/geometry";
-import { BackBar, Button, ConfirmDialog, CountField, NumField, SaveStatusBadge, TextField, Toggle, type SaveStatus } from "../components";
+import { BackBar, Button, ConfirmDialog, CountField, FlowStrip, NumField, SaveStatusBadge, TextField, Toggle, type SaveStatus } from "../components";
 import { PlasterEditor } from "./plaster-editor";
 import { TileEditor } from "./tile-editor";
 import { PaintEditor } from "./paint-editor";
@@ -108,6 +108,11 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
 
   function patchRoom(patch: Partial<RoomRecord>): void {
     setRoom((prev) => (prev ? { ...prev, ...patch } : prev));
+  }
+
+  /** v7 stage A: a valid inline price writes through to the price list and re-reads the map. */
+  function onInlinePrice(catalogId: string, minor: number): void {
+    void savePriceMinor(catalogId, minor).then(() => void loadPriceMap().then(setPrices));
   }
 
   function patchOpeningGroup(groupId: string, patch: Partial<OpeningGroupData>): void {
@@ -222,6 +227,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
       <h1>
         {room.name} <SaveStatusBadge status={saveStatus} />
       </h1>
+      <FlowStrip current="room" />
 
       <section>
         <h2>{t("room.name")}</h2>
@@ -230,15 +236,15 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         <div className="field-grid">
           {metric ? (
             <>
-              <NumField label={t("room.lengthM")} value={room.lengthM ?? ""} onChange={(lengthM) => patchRoom({ lengthM })} />
-              <NumField label={t("room.widthM")} value={room.widthM ?? ""} onChange={(widthM) => patchRoom({ widthM })} />
-              <NumField label={t("room.heightM")} value={room.heightM ?? ""} onChange={(heightM) => patchRoom({ heightM })} />
+              <NumField label={t("room.lengthM")} value={room.lengthM ?? ""} placeholder={t("room.hintLengthM")} onChange={(lengthM) => patchRoom({ lengthM })} />
+              <NumField label={t("room.widthM")} value={room.widthM ?? ""} placeholder={t("room.hintWidthM")} onChange={(widthM) => patchRoom({ widthM })} />
+              <NumField label={t("room.heightM")} value={room.heightM ?? ""} placeholder={t("room.hintHeightM")} onChange={(heightM) => patchRoom({ heightM })} />
             </>
           ) : (
             <>
-              <NumField label={t("room.lengthFt")} value={room.lengthFt} onChange={(lengthFt) => patchRoom({ lengthFt })} />
-              <NumField label={t("room.widthFt")} value={room.widthFt} onChange={(widthFt) => patchRoom({ widthFt })} />
-              <NumField label={t("room.heightFt")} value={room.heightFt} onChange={(heightFt) => patchRoom({ heightFt })} />
+              <NumField label={t("room.lengthFt")} value={room.lengthFt} placeholder={t("room.hintLengthFt")} onChange={(lengthFt) => patchRoom({ lengthFt })} />
+              <NumField label={t("room.widthFt")} value={room.widthFt} placeholder={t("room.hintWidthFt")} onChange={(widthFt) => patchRoom({ widthFt })} />
+              <NumField label={t("room.heightFt")} value={room.heightFt} placeholder={t("room.hintHeightFt")} onChange={(heightFt) => patchRoom({ heightFt })} />
             </>
           )}
         </div>
@@ -367,7 +373,7 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         <h2>{t("work.title")}</h2>
         {works.length === 0 && <p className="muted">{t("work.none")}</p>}
         {works.map((work) => (
-          <WorkEditor key={work.workUuid} work={work} onParams={(params) => patchWork(work.workUuid, params)} onRemove={() => removeWork(work.workUuid)} />
+          <WorkEditor key={work.workUuid} work={work} prices={prices} onParams={(params) => patchWork(work.workUuid, params)} onPrice={onInlinePrice} onRemove={() => removeWork(work.workUuid)} />
         ))}
         <div className="row-actions">
           <Button kind="secondary" onClick={() => addWork("PL")}>
@@ -453,11 +459,16 @@ function paramsToJson(work: WorkDraft): Record<string, unknown> {
 /** Collapsible parameter editor per work kind. */
 function WorkEditor({
   work,
+  prices,
   onParams,
+  onPrice,
   onRemove,
 }: {
   work: WorkDraft;
+  prices: PriceMap;
   onParams: (params: WorkParams) => void;
+  /** Writes a valid inline price through to the price list (v7 stage A). */
+  onPrice: (catalogId: string, minor: number) => void;
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(work.params.kind === "PL");
@@ -474,12 +485,13 @@ function WorkEditor({
       </button>
       {open && (
         <div>
+          <p className="muted">{t("price.inlineHint")}</p>
           {work.params.kind === "PL" ? (
-            <PlasterEditor params={work.params} onParams={onParams} />
+            <PlasterEditor params={work.params} prices={prices} onPrice={onPrice} onParams={onParams} />
           ) : work.params.kind === "TI" ? (
-            <TileEditor params={work.params} onParams={onParams} />
+            <TileEditor params={work.params} prices={prices} onPrice={onPrice} onParams={onParams} />
           ) : (
-            <PaintEditor params={work.params} onParams={onParams} />
+            <PaintEditor params={work.params} prices={prices} onPrice={onPrice} onParams={onParams} />
           )}
           <div className="row-actions">
             <Button kind="danger" onClick={onRemove}>

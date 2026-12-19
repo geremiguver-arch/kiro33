@@ -20,6 +20,7 @@ import { downloadFile } from "../share";
 import { formatMinor, parseMoneyMinor, type PriceMap } from "../model/workflow";
 import { BottomNav, Button, ConfirmDialog, MoneyField, Select } from "../components";
 
+
 const PRICE_LABEL_KEYS = {
   "plaster-mix-bag": "price.plaster-mix-bag",
   "primer-pack": "price.primer-pack",
@@ -74,8 +75,12 @@ function buildRowViews(stored: PriceItemRecord[]): PriceRowView[] {
 export function PriceListScreen() {
   const [prices, setPrices] = useState<PriceMap | null>(null);
   const [rows, setRows] = useState<PriceRowView[] | null>(null);
+  // v7 stage A fix: the input is a draft that NEVER clears on save — the
+  // saved price stays visible until the next edit. A null draft shows the
+  // current price as the draft so the field is never empty after a save.
   const [drafts, setDrafts] = useState<Partial<Record<string, string>>>({});
-  const [savedFlash, setSavedFlash] = useState(false);
+  // Per-row saved flash: "Saved" stays visible on the card until the next edit.
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(new Set());
 
   // CSV import state: parse → preview → mode → confirm.
   const importInput = useRef<HTMLInputElement>(null);
@@ -104,6 +109,17 @@ export function PriceListScreen() {
     );
   }
 
+  /** Marks a row saved and clears its mark as soon as the value is edited again. */
+  function onDraftChange(id: string, value: string): void {
+    setDrafts((prev) => ({ ...prev, [id]: value }));
+    setSavedIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }
+
   async function save(id: string): Promise<void> {
     const raw = drafts[id];
     if (raw === undefined) return;
@@ -111,9 +127,9 @@ export function PriceListScreen() {
     if (minor === null) return;
     await savePriceMinor(id, minor);
     await refresh();
-    setDrafts((prev) => ({ ...prev, [id]: undefined }));
-    setSavedFlash(true);
-    window.setTimeout(() => setSavedFlash(false), 1500);
+    // The field keeps the entered value; the card shows "Saved" until the
+    // next edit (v7 stage A — the empty-field defect).
+    setSavedIds((prev) => new Set(prev).add(id));
   }
 
   async function onImportFile(file: File): Promise<void> {
@@ -144,11 +160,14 @@ export function PriceListScreen() {
     <main className="app">
       <h1>{t("prices.title")}</h1>
       <p className="warning">{t("prices.demoNote")}</p>
-      {savedFlash && <p className="muted">{t("prices.saved")}</p>}
 
       {rows.map((row) => {
         const current = BigInt(prices.get(row.id) ?? row.priceMinor);
-        const draft = drafts[row.id];
+        // v7 stage A: an untouched draft shows the current price — the field
+        // is never empty, the draft survives the save.
+        const draft = drafts[row.id] ?? formatMinor(current);
+        const parsedDraft = parseMoneyMinor(draft);
+        const unchanged = parsedDraft !== null && parsedDraft === Number(current);
         return (
           <article key={row.id} className="card">
             <strong>{row.label}</strong>
@@ -157,17 +176,24 @@ export function PriceListScreen() {
                 {[row.category, row.unit].filter((v) => v !== null).join(" · ")}
               </span>
             )}
-            <span className="muted">{formatMinor(current)}</span>
+            {savedIds.has(row.id) && (
+              <p className="muted" role="status">
+                {t("prices.saved")}
+              </p>
+            )}
             <div className="row-actions">
               <MoneyField
                 label={t("result.price")}
-                value={draft ?? ""}
-                onChange={(v) => setDrafts((prev) => ({ ...prev, [row.id]: v }))}
+                value={draft}
+                onChange={(v) => onDraftChange(row.id, v)}
               />
-              <Button onClick={() => void save(row.id)} disabled={parseMoneyMinor(draft ?? "") === null}>
+              <Button onClick={() => void save(row.id)} disabled={parsedDraft === null || unchanged}>
                 {t("common.save")}
               </Button>
             </div>
+            {parsedDraft === null && (
+              <p className="field-error">{draft.trim() === "" ? t("input.moneyEmpty") : t("input.moneyInvalid")}</p>
+            )}
           </article>
         );
       })}

@@ -56,9 +56,22 @@ export function formatMinor(value: MinorUnit | null): string {
   return formatMoneyMinor(value, "USD", "en-US");
 }
 
-/** Parses a user dollar amount ("12.5", "$12.50") into integer minor units. */
+/**
+ * Normalizes a user money input before the strict parse: a leading currency
+ * symbol ($, €, £, ₴, ₽, zł…) is ignored, and a comma acts as the decimal
+ * separator ("25,50" → "25.50"). Everything else is left for parseUserNumber
+ * to reject — an invalid input stays a visible error, never a silent value.
+ */
+export function normalizeMoneyInput(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^[^\d.,-]+/, "")
+    .replace(/,/g, ".");
+}
+
+/** Parses a user dollar amount ("12.5", "$12.50", "25,50") into integer minor units. */
 export function parseMoneyMinor(raw: string): number | null {
-  const cleaned = raw.replace(/^\$/, "").trim();
+  const cleaned = normalizeMoneyInput(raw);
   const parsed = parseUserNumber(cleaned, 2);
   if (!parsed.ok) return null;
   const cents = roundHalfUpBigInt(mul(parsed.value, fromInt(100n)));
