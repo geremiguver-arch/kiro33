@@ -7,25 +7,39 @@
 import { t } from "../../i18n";
 import { LIMITS } from "../../core/units";
 import { NumField, CountField, Toggle } from "../components";
-import type { WorkParams } from "../model/workflow";
-import { dollarToMinor, minorToDollar, LAYERS_MAX } from "./work-form-shared";
+import type { WorkParams, PriceMap } from "../model/workflow";
+import { InlinePriceField, dollarToMinor, minorToDollar, LAYERS_MAX } from "./work-form-shared";
 
-export function TileEditor({ params, onParams }: { params: WorkParams & { kind: "TI" }; onParams: (p: WorkParams) => void }) {
+export function TileEditor({
+  params,
+  onParams,
+  prices,
+  onPrice,
+}: {
+  params: WorkParams & { kind: "TI" };
+  onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
+}) {
   return params.unitSystem === "metric" ? (
-    <MetricTileEditor params={params} onParams={onParams} />
+    <MetricTileEditor params={params} onParams={onParams} prices={prices} onPrice={onPrice} />
   ) : (
-    <ImperialTileEditor params={params} onParams={onParams} />
+    <ImperialTileEditor params={params} onParams={onParams} prices={prices} onPrice={onPrice} />
   );
 }
 
 function ImperialTileEditor({
   params,
   onParams,
+  prices,
+  onPrice,
 }: {
   params: WorkParams & { kind: "TI"; unitSystem: "imperial" };
   onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
 }) {
-  const surfaceEditor = (key: "floor" | "walls", title: string) => {
+  const surfaceEditor = (key: "floor" | "walls", title: string, boxPriceId: "tile-floor-box" | "tile-wall-box") => {
     const s = params[key];
     const patch = (patch2: Partial<typeof s>) => onParams({ ...params, [key]: { ...s, ...patch2 } });
     return (
@@ -34,6 +48,11 @@ function ImperialTileEditor({
         <Toggle label={title} checked={s.enabled} onChange={(enabled) => patch({ enabled })} />
         {s.enabled && (
           <div className="field-grid">
+            <InlinePriceField
+              label={t("price.inline")}
+              priceMinor={prices.get(boxPriceId) ?? null}
+              onPrice={(minor) => onPrice(boxPriceId, minor)}
+            />
             <NumField label={t("work.boxAreaFt2")} value={s.boxAreaFt2} onChange={(v) => patch({ boxAreaFt2: v })} />
             <NumField label={t("work.sideIn")} value={s.sideIn} onChange={(v) => patch({ sideIn: v })} />
             <NumField label={t("work.wastePct")} value={s.wastePct} onChange={(v) => patch({ wastePct: v })} maxDecimals={2} />
@@ -58,8 +77,8 @@ function ImperialTileEditor({
 
   return (
     <div>
-      {surfaceEditor("floor", t("work.floor"))}
-      {surfaceEditor("walls", t("work.walls"))}
+      {surfaceEditor("floor", t("work.floor"), "tile-floor-box")}
+      {surfaceEditor("walls", t("work.walls"), "tile-wall-box")}
 
       <h3>{t("work.grout")}</h3>
       <Toggle label={t("work.grout")} checked={params.grout.enabled} onChange={(enabled) => onParams({ ...params, grout: { ...params.grout, enabled } })} />
@@ -103,11 +122,15 @@ function ImperialTileEditor({
 function MetricTileEditor({
   params,
   onParams,
+  prices,
+  onPrice,
 }: {
   params: WorkParams & { kind: "TI"; unitSystem: "metric" };
   onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
 }) {
-  const surfaceEditor = (key: "floor" | "walls", title: string) => {
+  const surfaceEditor = (key: "floor" | "walls", title: string, boxPriceId: "tile-floor-box" | "tile-wall-box") => {
     const s = params[key];
     const patch = (patch2: Partial<typeof s>) => onParams({ ...params, [key]: { ...s, ...patch2 } });
     return (
@@ -116,6 +139,11 @@ function MetricTileEditor({
         <Toggle label={title} checked={s.enabled} onChange={(enabled) => patch({ enabled })} />
         {s.enabled && (
           <div className="field-grid">
+            <InlinePriceField
+              label={t("price.inline")}
+              priceMinor={prices.get(boxPriceId) ?? null}
+              onPrice={(minor) => onPrice(boxPriceId, minor)}
+            />
             <NumField label={t("work.boxAreaM2")} value={s.boxAreaM2} onChange={(v) => patch({ boxAreaM2: v })} />
             <NumField label={t("work.sideMm")} value={s.sideMm} onChange={(v) => patch({ sideMm: v })} />
             <NumField label={t("work.wastePct")} value={s.wastePct} onChange={(v) => patch({ wastePct: v })} maxDecimals={2} />
@@ -145,8 +173,8 @@ function MetricTileEditor({
 
   return (
     <div>
-      {surfaceEditor("floor", t("work.floor"))}
-      {surfaceEditor("walls", t("work.walls"))}
+      {surfaceEditor("floor", t("work.floor"), "tile-floor-box")}
+      {surfaceEditor("walls", t("work.walls"), "tile-wall-box")}
 
       <h3>{t("work.grout")}</h3>
       <Toggle label={t("work.grout")} checked={params.grout.enabled} onChange={(enabled) => onParams({ ...params, grout: { ...params.grout, enabled } })} />

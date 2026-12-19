@@ -11,7 +11,7 @@ import { backupReminderOverdue, daysSinceExport } from "../../data/backup";
 import { estimateFromRecords } from "../model/workflow";
 import { formatProjectMoney } from "../model/format";
 import { DEMO_LIMITS, isDemoMode } from "../../demo";
-import { BottomNav, BuyLink, ConfirmDialog, Button } from "../components";
+import { BottomNav, BuyLink, ConfirmDialog, Button, QuickEstimateButton } from "../components";
 
 interface ProjectRow {
   project: ProjectRecord;
@@ -30,12 +30,18 @@ export function ProjectsScreen() {
   const [renameValue, setRenameValue] = useState("");
   /** Full days since the last backup export; undefined while loading, null when never exported. */
   const [backupDays, setBackupDays] = useState<number | null | undefined>(undefined);
+  // v7 stage A: the backup reminder only makes sense once at least one
+  // estimate exists — a brand-new install has nothing to back up yet.
+  const [hasAnyEstimate, setHasAnyEstimate] = useState(false);
   // v5 stage 1: the demo caps projects — a creation attempt past the cap opens the upsell dialog.
   const [demoLimit, setDemoLimit] = useState(false);
 
   async function refresh(): Promise<void> {
     const prices = await loadPriceMap();
     const projects = (await db.projects.toArray()).filter((project) => project.deletedAt === undefined);
+    // v7 stage A: the backup reminder is gated on data existing — with no
+    // live projects there is nothing to back up yet.
+    setHasAnyEstimate(projects.length > 0);
     const data = await Promise.all(
       projects.map(async (project) => {
         // Trash records are invisible everywhere (v3).
@@ -99,9 +105,15 @@ export function ProjectsScreen() {
     <main className="app">
       <h1>{t("app.title")}</h1>
       <p>{t("app.subtitle")}</p>
+
+      {/* v7 stage A: the first-minute action — one tap creates the localized
+          "Estimate <date>" project with its first room and opens the room
+          input; in the demo past the cap it opens the existing upsell. */}
+      <QuickEstimateButton />
+
       <h2>{t("projects.title")}</h2>
 
-      {backupDays !== undefined && backupReminderOverdue(backupDays) && (
+      {backupDays !== undefined && hasAnyEstimate && backupReminderOverdue(backupDays) && (
         <p className="warning" role="status">
           {backupDays === null ? t("backup.reminderNever") : t("backup.reminder", { count: backupDays })}
         </p>

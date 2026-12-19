@@ -7,27 +7,49 @@ import { t } from "../../i18n";
 import { LIMITS } from "../../core/units";
 import { MoneyField, NumField, CountField, Toggle } from "../components";
 import type { WorkParams } from "../model/workflow";
-import { dollarToMinor, minorToDollar, LAYERS_MAX } from "./work-form-shared";
+import { InlinePriceField, dollarToMinor, minorToDollar, LAYERS_MAX } from "./work-form-shared";
+import type { PriceMap } from "../model/workflow";
 
-export function PlasterEditor({ params, onParams }: { params: WorkParams & { kind: "PL" }; onParams: (p: WorkParams) => void }) {
+export function PlasterEditor({
+  params,
+  onParams,
+  prices,
+  onPrice,
+}: {
+  params: WorkParams & { kind: "PL" };
+  onParams: (p: WorkParams) => void;
+  /** Price list snapshot for the inline price fields (v7 stage A). */
+  prices: PriceMap;
+  /** Writes a valid inline price through to the price list. */
+  onPrice: (id: string, minor: number) => void;
+}) {
   return params.unitSystem === "metric" ? (
-    <MetricPlasterEditor params={params} onParams={onParams} />
+    <MetricPlasterEditor params={params} onParams={onParams} prices={prices} onPrice={onPrice} />
   ) : (
-    <ImperialPlasterEditor params={params} onParams={onParams} />
+    <ImperialPlasterEditor params={params} onParams={onParams} prices={prices} onPrice={onPrice} />
   );
 }
 
 function ImperialPlasterEditor({
   params,
   onParams,
+  prices,
+  onPrice,
 }: {
   params: WorkParams & { kind: "PL"; unitSystem: "imperial" };
   onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
 }) {
   return (
     <div>
       <h3>{t("work.main")}</h3>
       <div className="field-grid">
+        <InlinePriceField
+          label={t("price.inline")}
+          priceMinor={prices.get("plaster-mix-bag") ?? null}
+          onPrice={(minor) => onPrice("plaster-mix-bag", minor)}
+        />
         <NumField label={t("work.thicknessIn")} value={params.thicknessIn} onChange={(v) => onParams({ ...params, thicknessIn: v })} />
         <CountField label={t("work.layers")} value={params.layers} min={1} max={LAYERS_MAX} onValue={(layers) => onParams({ ...params, layers: layers ?? 1 })} />
         <NumField label={t("work.rateLbFt2In")} value={params.rateLbPerFt2PerIn} onChange={(v) => onParams({ ...params, rateLbPerFt2PerIn: v })} />
@@ -122,14 +144,23 @@ function ImperialPlasterEditor({
 function MetricPlasterEditor({
   params,
   onParams,
+  prices,
+  onPrice,
 }: {
   params: WorkParams & { kind: "PL"; unitSystem: "metric" };
   onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
 }) {
   return (
     <div>
       <h3>{t("work.main")}</h3>
       <div className="field-grid">
+        <InlinePriceField
+          label={t("price.inline")}
+          priceMinor={prices.get("plaster-mix-bag") ?? null}
+          onPrice={(minor) => onPrice("plaster-mix-bag", minor)}
+        />
         <NumField label={t("work.thicknessMm")} value={params.thicknessMm} onChange={(v) => onParams({ ...params, thicknessMm: v })} />
         <CountField label={t("work.layers")} value={params.layers} min={1} max={LAYERS_MAX} onValue={(layers) => onParams({ ...params, layers: layers ?? 1 })} />
         <NumField label={t("work.rateKgM2Mm")} value={params.rateKgPerM2PerMm} onChange={(v) => onParams({ ...params, rateKgPerM2PerMm: v })} />

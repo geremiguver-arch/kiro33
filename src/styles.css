@@ -521,6 +521,161 @@ dd {
   }
 }
 
+/* v7 stage A: design tokens (stage C will build the full premium look on
+   these — dark navy + gold, soft shadows, large radii). Only transform/
+   opacity animate; prefers-reduced-motion and document.hidden pause them. */
+:root {
+  --navy-bg: #101b2e;
+  --navy-surface: #1a2a44;
+  --gold: #d9a441;
+  --gold-strong: #b8842c;
+  --on-gold: #1a1205;
+  --text-main: #1c1c1e;
+  --text-secondary: #555;
+  --success: #1c6b34;
+  --error: #a11;
+  --radius-card: 18px;
+  --radius-btn: 13px;
+  --shadow-soft: 0 4px 20px rgba(16, 27, 46, 0.10);
+}
+
+/* Gold primary action (v7 stage A): the Quick estimate button and the demo
+   banner buy button. AA contrast: #1a1205 on #d9a441 ≈ 8.6:1. */
+.btn-gold {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 700;
+  box-shadow: var(--shadow-soft);
+}
+
+.btn-gold:active {
+  transform: scale(0.97);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn {
+  transition: transform 180ms ease;
+}
+
+/* The big first-minute action (v7 stage A). */
+.btn-hero {
+  width: 100%;
+  min-height: 3.5rem;
+  font-size: 1.15rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* Demo banner (v7 stage A fix): the text wraps instead of being clipped,
+   the buy button is a compact gold tap target. */
+.demo-banner-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.demo-banner-link {
+  flex: 0 0 auto;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--radius-btn);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+/* Guided flow strip (v7 stage A): the next highlighted action per screen. */
+.flow-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  font-size: 0.85rem;
+  margin: 0.4rem 0 0.75rem;
+}
+
+.flow-step {
+  color: var(--text-secondary);
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.flow-step.flow-current {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 600;
+}
+
+.flow-step.flow-done {
+  color: var(--success);
+}
+
+.flow-arrow {
+  color: var(--text-secondary);
+}
+
+/* First-run welcome overlay (v7 stage A): opaque, above everything; the
+   app renders beneath so existing screens keep their state. */
+.welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--navy-bg);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.welcome-card {
+  max-width: 24rem;
+  width: 100%;
+  background: var(--navy-surface);
+  border-radius: var(--radius-card);
+  padding: 1.75rem 1.5rem;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.welcome-card h1 {
+  font-size: 1.35rem;
+  margin: 0;
+}
+
+.welcome-card p {
+  margin: 0;
+  color: #c9d2e4;
+}
+
+.welcome-card .btn-gold {
+  min-height: 3rem;
+  font-size: 1.1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn-gold,
+  .skeleton {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
+}
+
+/* jsdom-visible pause hook: the app sets animations-paused on
+   document.hidden via the class; combined with the media query above. */
+.animations-paused .btn,
+.animations-paused .btn-gold,
+.animations-paused .skeleton {
+  animation: none;
+  transition: none;
+}
+
 /* v5 stage 2: install instructions — numbered steps inside the card look. */
 .install-steps ol {
   margin: 0.4rem 0;

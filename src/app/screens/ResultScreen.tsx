@@ -37,7 +37,8 @@ import { documentDateFor, estimatePdfFilename, projectLabeler, workPdfInput } fr
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { isDemoMode } from "../../demo";
-import { Amount, BackBar, BottomNav, Button, ErrorList, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
+import { Amount, BackBar, BottomNav, Button, ErrorList, FlowStrip, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
+import { workTitleOf } from "./result-title";
 
 const GROUP_KEYS = GROUP_LABEL_KEYS;
 
@@ -52,7 +53,9 @@ function lineLabel(line: EffectiveLine): string {
 }
 
 function workTitle(work: WorkRecord): string {
-  return t(work.calculator === "PL" ? "work.plaster" : "work.tile");
+  // v7 stage A fix: PA was falling into the tile branch — the paint group
+  // heading read "Tiling Total". Regression: src/app/result-title.test.ts.
+  return workTitleOf(work);
 }
 
 interface WorkState {
@@ -218,6 +221,7 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       <h1>
         {t("result.title")} <SaveStatusBadge status={saveStatus} />
       </h1>
+      <FlowStrip current="result" />
       <p className="muted">
         {t("result.room")}: {room.name}
       </p>

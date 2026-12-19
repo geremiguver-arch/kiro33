@@ -18,8 +18,9 @@ import { AboutScreen } from "./screens/AboutScreen";
 import { useRoute } from "./router";
 import { t, getUiLocale, subscribeUiLocale } from "../i18n";
 import { isDemoMode } from "../demo";
+import { welcomePending, markWelcomeSeen } from "./quick-estimate";
 import { applyUpdate, onUpdateAvailable } from "./pwa";
-import { DemoBanner } from "./components";
+import { DemoBanner, WelcomeOverlay } from "./components";
 
 /** §9.1: a ready service-worker update surfaces as a notice, never auto-applies. */
 function UpdateNotice() {
@@ -41,6 +42,20 @@ export function App() {
   // no reload; REG-T-US keeps region out of this decision).
   useSyncExternalStore(subscribeUiLocale, getUiLocale);
   const route = useRoute();
+  // v7 stage A: the first-run welcome shows until Start; the flag lives in
+  // localStorage (the Dexie schema is untouched). The app mounts beneath the
+  // overlay, so no state is lost.
+  const [welcome, setWelcome] = useState(welcomePending);
+  // v7 stage A: cheap-device politeness — running animations pause when the
+  // tab is hidden (visibilitychange), resumed on return.
+  useEffect(() => {
+    const apply = (): void => {
+      document.body.classList.toggle("animations-paused", document.hidden);
+    };
+    apply();
+    document.addEventListener("visibilitychange", apply);
+    return () => document.removeEventListener("visibilitychange", apply);
+  }, []);
   // Predictable focus after navigation: the screen container takes focus on
   // every route change (the dialog triggers already get focus back via
   // ConfirmDialog's cleanup).
@@ -87,6 +102,14 @@ export function App() {
       {isDemoMode() && <DemoBanner />}
       <UpdateNotice />
       {screen}
+      {welcome && (
+        <WelcomeOverlay
+          onStart={() => {
+            markWelcomeSeen();
+            setWelcome(false);
+          }}
+        />
+      )}
     </div>
   );
 }

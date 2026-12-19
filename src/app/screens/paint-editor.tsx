@@ -5,15 +5,25 @@
  */
 
 import { t } from "../../i18n";
-import type { WorkParams } from "../model/workflow";
-import { dollarToMinor, minorToDollar, LAYERS_MAX } from "./work-form-shared";
+import type { WorkParams, PriceMap } from "../model/workflow";
+import { InlinePriceField, dollarToMinor, minorToDollar, LAYERS_MAX } from "./work-form-shared";
 import { NumField, CountField, Toggle } from "../components";
 
-export function PaintEditor({ params, onParams }: { params: WorkParams & { kind: "PA" }; onParams: (p: WorkParams) => void }) {
+export function PaintEditor({
+  params,
+  onParams,
+  prices,
+  onPrice,
+}: {
+  params: WorkParams & { kind: "PA" };
+  onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
+}) {
   return params.unitSystem === "metric" ? (
-    <MetricPaintEditor params={params} onParams={onParams} />
+    <MetricPaintEditor params={params} onParams={onParams} prices={prices} onPrice={onPrice} />
   ) : (
-    <ImperialPaintEditor params={params} onParams={onParams} />
+    <ImperialPaintEditor params={params} onParams={onParams} prices={prices} onPrice={onPrice} />
   );
 }
 
@@ -36,9 +46,13 @@ function SurfaceToggles({
 function ImperialPaintEditor({
   params,
   onParams,
+  prices,
+  onPrice,
 }: {
   params: WorkParams & { kind: "PA"; unitSystem: "imperial" };
   onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
 }) {
   const patch = (p: Partial<typeof params>): void => onParams({ ...params, ...p });
   return (
@@ -47,6 +61,11 @@ function ImperialPaintEditor({
 
       <h3>{t("work.paintPaint")}</h3>
       <div className="field-grid">
+        <InlinePriceField
+          label={t("price.inline")}
+          priceMinor={prices.get("paint-pack") ?? null}
+          onPrice={(minor) => onPrice("paint-pack", minor)}
+        />
         <CountField label={t("work.paintCoats")} value={params.paintCoats} min={0} max={LAYERS_MAX} onValue={(paintCoats) => patch({ paintCoats: paintCoats ?? 0 })} />
         <label className="field">
           <span className="field-label">{t("work.paintRateMode")}</span>
@@ -112,9 +131,13 @@ function ImperialPaintEditor({
 function MetricPaintEditor({
   params,
   onParams,
+  prices,
+  onPrice,
 }: {
   params: WorkParams & { kind: "PA"; unitSystem: "metric" };
   onParams: (p: WorkParams) => void;
+  prices: PriceMap;
+  onPrice: (id: string, minor: number) => void;
 }) {
   const patch = (p: Partial<typeof params>): void => onParams({ ...params, ...p });
   return (
@@ -123,6 +146,11 @@ function MetricPaintEditor({
 
       <h3>{t("work.paintPaint")}</h3>
       <div className="field-grid">
+        <InlinePriceField
+          label={t("price.inline")}
+          priceMinor={prices.get("paint-pack") ?? null}
+          onPrice={(minor) => onPrice("paint-pack", minor)}
+        />
         <CountField label={t("work.paintCoats")} value={params.paintCoats} min={0} max={LAYERS_MAX} onValue={(paintCoats) => patch({ paintCoats: paintCoats ?? 0 })} />
         <label className="field">
           <span className="field-label">{t("work.paintRateMode")}</span>

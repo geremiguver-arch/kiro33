@@ -7,8 +7,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t, type MessageKey } from "../i18n";
 import { parseCountInput, parseUserNumber, type CountErrorCode } from "../core/units";
-import { formatMinor } from "./model/workflow";
+import { formatMinor, parseMoneyMinor } from "./model/workflow";
 import { buyUrl } from "../demo";
+import { quickEstimateWithRoom } from "./quick-estimate";
 import type { TraceStep } from "../core/calc";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -42,10 +43,12 @@ interface NumFieldProps {
   onChange: (value: string) => void;
   maxDecimals?: number;
   error?: string | null;
+  /** Example hint shown as the placeholder (e.g. "e.g. 12"). */
+  placeholder?: string;
 }
 
 /** Numeric input with the N-01 validation rules surfaced inline. */
-export function NumField({ label, value, onChange, maxDecimals = 3, error }: NumFieldProps) {
+export function NumField({ label, value, onChange, maxDecimals = 3, error, placeholder }: NumFieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
   const parsed = parseUserNumber(value, maxDecimals);
@@ -58,6 +61,7 @@ export function NumField({ label, value, onChange, maxDecimals = 3, error }: Num
         type="text"
         inputMode="decimal"
         value={value}
+        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         className={invalid ? "invalid" : undefined}
         aria-invalid={invalid || error ? true : undefined}
@@ -158,19 +162,49 @@ export function TextField({
   );
 }
 
+/**
+ * Money input (v7 stage A fix): the value is a draft — it NEVER clears on
+ * save; the saved price stays visible until the next edit. Accepts "25",
+ * "25.50", "25,50" and a leading currency symbol; anything else shows the
+ * localized inline error. A disabled Save states why it is disabled.
+ */
 export function MoneyField({
   label,
   value,
   onChange,
+  error,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  /** Empty value: the save is blocked until a price is entered. */
+  error?: string | null;
+  /** Example hint shown while the field is empty (e.g. "25.50"). */
+  placeholder?: string;
 }) {
+  const id = useId();
+  const errorId = `${id}-error`;
+  const invalid = value.trim() !== "" && parseMoneyMinor(value) === null;
+  const showError = (invalid || (error !== undefined && error !== null)) && error !== "";
   return (
     <label className="field">
       <span className="field-label">{label}</span>
-      <input type="text" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={invalid ? "invalid" : undefined}
+        aria-invalid={invalid || error ? true : undefined}
+        aria-describedby={showError ? errorId : undefined}
+      />
+      {showError && (
+        <span className="field-error" id={errorId}>
+          {invalid ? t("input.moneyInvalid") : error}
+        </span>
+      )}
     </label>
   );
 }
@@ -382,16 +416,26 @@ export function ErrorList({ messages }: { messages: readonly string[] }) {
   );
 }
 
+/**
+ * Bottom navigation (v7 stage A): four fixed entries. Every existing screen
+ * stays reachable — Tools is a hub card linking the secondary screens
+ * (price list, purchases CSV, templates, trash), Settings links install and
+ * about as before.
+ */
 export function BottomNav({ current }: { current: "projects" | "prices" | "settings" }) {
   const items = [
-    { id: "projects", href: "#/", label: t("nav.projects") },
+    { id: "home", href: "#/", label: t("nav.home") },
+    { id: "projects", href: "#/", label: t("nav.estimates") },
     { id: "prices", href: "#/prices", label: t("nav.prices") },
     { id: "settings", href: "#/settings", label: t("nav.settings") },
   ] as const;
+  // Home and Estimates both route to the project list in stage A (the Home
+  // screen arrives in stage C); the active mark follows the current prop.
+  const activeId: string = current;
   return (
-    <nav className="bottom-nav" aria-label="Main">
+    <nav className="bottom-nav" aria-label={t("nav.mainAria")}>
       {items.map((item) => (
-        <a key={item.id} href={item.href} aria-current={item.id === current ? "page" : undefined}>
+        <a key={item.id} href={item.href} aria-current={item.id === activeId ? "page" : undefined}>
           {item.label}
         </a>
       ))}
@@ -416,14 +460,105 @@ export function BuyLink({ label, className = "btn btn-primary" }: { label: strin
 /**
  * The persistent demo banner (v5 stage 1): rendered by the demo build only,
  * never closable. Sticky at the top of the flow — it occupies layout space,
- * so it never overlaps content; colors meet the AA contrast the axe audit
- * checks elsewhere.
+ * so it never overlaps content. v7 stage A fix: the buy link is a compact
+ * tappable gold button (full AA contrast kept); with no VITE_BUY_URL it
+ * renders nothing — never a dead link.
  */
 export function DemoBanner() {
   return (
     <div className="demo-banner" role="note">
-      <span>{t("demo.banner")}</span>
-      <BuyLink label={t("demo.buy")} className="demo-banner-link" />
+      <span className="demo-banner-text">{t("demo.banner")}</span>
+      <BuyLink label={t("demo.buy")} className="btn btn-gold demo-banner-link" />
     </div>
+  );
+}
+
+/**
+ * First-run welcome (v7 stage A): "Calculate a room in a minute" + Start.
+ * Opaque overlay above the mounted app; Start marks the localStorage flag
+ * (the Dexie schema is untouched) and hides itself — no app state is lost.
+ */
+export function WelcomeOverlay({ onStart }: { onStart: () => void }) {
+  return (
+    <div className="welcome-overlay" role="dialog" aria-modal="true" aria-label={t("welcome.title")}>
+      <div className="welcome-card">
+        <h1>{t("welcome.title")}</h1>
+        <p>{t("welcome.subtitle")}</p>
+        <button type="button" className="btn btn-gold" onClick={onStart} autoFocus>
+          {t("welcome.start")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One guided-flow step label; done steps render muted-green, current gold. */
+function FlowStep({ label, state }: { label: string; state: "done" | "current" | "todo" }) {
+  const stateClass = state === "current" ? "flow-current" : state === "done" ? "flow-done" : "";
+  return <span className={stateClass === "" ? "flow-step" : `flow-step ${stateClass}`}>{label}</span>;
+}
+
+/**
+ * Guided flow strip (v7 stage A): the named next action is highlighted on
+ * every screen of the estimate path — dimensions → add work → result.
+ */
+export function FlowStrip({ current }: { current: "room" | "work" | "result" }) {
+  const steps: readonly { readonly key: "room" | "work" | "result"; readonly label: string }[] = [
+    { key: "room", label: t("room.dimensions") },
+    { key: "work", label: t("flow.addWork") },
+    { key: "result", label: t("result.title") },
+  ];
+  const currentIndex = steps.findIndex((s) => s.key === current);
+  return (
+    <div className="flow-strip">
+      {steps.map((step, i) => (
+        <span key={step.key} style={{ display: "contents" }}>
+          {i > 0 && (
+            <span className="flow-arrow" aria-hidden="true">
+              →
+            </span>
+          )}
+          <FlowStep label={step.label} state={i < currentIndex ? "done" : i === currentIndex ? "current" : "todo"} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The big gold Quick estimate button (v7 stage A): one tap creates the
+ * localized "Estimate <date>" project with its first room and lands in the
+ * room dimension input. In the demo past the project cap it opens the same
+ * upsell dialog as every other creation path — the limit behavior is
+ * unchanged.
+ */
+export function QuickEstimateButton(): JSX.Element {
+  const [demoLimit, setDemoLimit] = useState(false);
+  function onClick(): void {
+    void quickEstimateWithRoom().then((target) => {
+      if (target === null) {
+        setDemoLimit(true);
+        return;
+      }
+      location.hash = `#/project/${target.projectId}/room/${target.roomId}`;
+    });
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-gold btn-hero" onClick={onClick}>
+        {t("home.quickEstimate")}
+      </button>
+      {demoLimit && (
+        <ConfirmDialog
+          message={t("demo.dialog")}
+          confirmLabel={t("common.close")}
+          cancel={false}
+          onConfirm={() => setDemoLimit(false)}
+          onCancel={() => setDemoLimit(false)}
+        >
+          <BuyLink label={t("demo.buy")} />
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
