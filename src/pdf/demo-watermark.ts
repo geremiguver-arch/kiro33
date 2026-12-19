@@ -6,12 +6,22 @@
  */
 
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
+import { isDemoMode } from "../demo";
 
 const TEXT = "DEMO";
 const SIZE = 96;
 /** Low-contrast gray at low opacity: visible, never blocks the numbers. */
 const COLOR = rgb(0.4, 0.4, 0.4);
 const OPACITY = 0.18;
+
+/**
+ * v5.1: the ONE demo gate over finished PDF bytes — every export path
+ * (PdfScreen preview, ResultScreen share/download) goes through it, so no
+ * demo exit can hand out unmarked bytes. The full build is a pass-through.
+ */
+export async function maybeAddDemoWatermark(bytes: Uint8Array): Promise<Uint8Array> {
+  return isDemoMode() ? addDemoWatermark(bytes) : bytes;
+}
 
 /** Applies the demo watermark to every page of a rendered PDF. */
 export async function addDemoWatermark(bytes: Uint8Array): Promise<Uint8Array> {

@@ -64,7 +64,11 @@ describe("backup-crypto v2: export format", () => {
     expect(record["encryption"]).toBe("AES-GCM-PBKDF2-v2");
     expect(base64ToBytes(record["salt"] as string)).toHaveLength(16);
     expect(base64ToBytes(record["iv"] as string)).toHaveLength(12);
-    expect(JSON.stringify(record)).not.toContain("p2");
+    // No plaintext leak: a known payload fragment and the quoted password are
+    // absent. Random base64 bytes are deliberately NOT asserted — an exact
+    // pair like "pw" or "p2" can occur in ciphertext by chance (flaky).
+    expect(JSON.stringify(record)).not.toContain("schemaVersion");
+    expect(JSON.stringify(record)).not.toContain('"pw"');
   });
 
   it("rejects a wrong password on a v2 envelope with WRONG_PASSWORD", async () => {

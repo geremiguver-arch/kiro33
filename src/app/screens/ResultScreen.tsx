@@ -36,6 +36,7 @@ import type { EstimateGroupId } from "../../core/calc";
 import { documentDateFor, estimatePdfFilename, projectLabeler, workPdfInput } from "../../pdf/estimatePdfInput";
 import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
+import { isDemoMode } from "../../demo";
 import { Amount, BackBar, BottomNav, Button, ErrorList, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
 
 const GROUP_KEYS = GROUP_LABEL_KEYS;
@@ -121,29 +122,11 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
   const taxSpec = projectTaxSpec(project);
 
   /** Room-level PDF from the same snapshot structures the screen renders —
-   * one block per work, so the project document never loses a saved work. */
-  const roomPdfBytes = async (): Promise<Uint8Array> => {
-    const data = buildEstimatePdfData({
-      documentDate: documentDateFor(project),
-      contractor: await loadProfile(),
-      project: { name: project.name, address: project.address, clientName: project.clientName },
-      rooms: [
-        {
-          roomName: room.name,
-          works: workStates.map((ws) => workPdfInput(room, ws.work, prices, taxSpec)),
-        },
-      ],
-      labeler: projectLabeler(project),
-      editedSuffix: t("pdf.editedSuffix"),
-      currency: project.currency,
-      formatLocale: project.formatLocale,
-      taxLabel: t(`tax.${project.taxType}`),
-      estimateConfirmed: project.status === "CONFIRMED",
-    });
-    // Dynamic import: pdf-lib stays out of the first-load bundle (NFR §10).
-    const { renderEstimatePdf } = await import("../../pdf/render");
-    return renderEstimatePdf(data);
-  };
+   * one block per work, so the project document never loses a saved work.
+   * v5.1: the bytes go through the shared demo watermark gate, like every
+   * other export path. */
+  const roomPdfBytes = async (): Promise<Uint8Array> =>
+    buildRoomPdfBytes(project, room, workStates.map((ws) => ws.work), prices);
 
   const noteFor = (outcome: ShareOutcome): string =>
     outcome === "shared" ? t("pdf.shared") : outcome === "downloaded" ? t("pdf.downloaded") : t("pdf.cancelled");
@@ -240,14 +223,23 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       </p>
 
       <div className="row-actions">
-        <Button onClick={() => void shareRoomPdf()}>{t("pdf.share")}</Button>
-        <Button kind="secondary" onClick={() => void downloadRoomPdf()}>
-          {t("pdf.download")}
-        </Button>
+        {/* v5.1 demo: the room PDF exports are gated like the project PDF —
+            the bytes are always watermarked and the export buttons are hidden. */}
+        {!isDemoMode() && <Button onClick={() => void shareRoomPdf()}>{t("pdf.share")}</Button>}
+        {!isDemoMode() && (
+          <Button kind="secondary" onClick={() => void downloadRoomPdf()}>
+            {t("pdf.download")}
+          </Button>
+        )}
         <a className="btn btn-secondary" href={`#/project/${projectId}/pdf`}>
           {t("pdf.open")}
         </a>
       </div>
+      {isDemoMode() && (
+        <p className="muted" role="note">
+          {t("demo.pdfNote")}
+        </p>
+      )}
       {shareNote !== null && (
         <p className="muted" role="status">
           {shareNote}
@@ -289,6 +281,41 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
       <BottomNav current="projects" />
     </main>
   );
+}
+
+/**
+ * The room-level PDF handed out by Share/Download (v5.1, exported): built
+ * from the same per-work inputs the screen renders, then passed through the
+ * shared demo watermark gate — module-level so the mode tests exercise the
+ * exact bytes the buttons produce.
+ */
+export async function buildRoomPdfBytes(
+  project: ProjectRecord,
+  room: RoomRecord,
+  works: WorkRecord[],
+  prices: PriceMap,
+): Promise<Uint8Array> {
+  const data = buildEstimatePdfData({
+    documentDate: documentDateFor(project),
+    contractor: await loadProfile(),
+    project: { name: project.name, address: project.address, clientName: project.clientName },
+    rooms: [
+      {
+        roomName: room.name,
+        works: works.map((work) => workPdfInput(room, work, prices, projectTaxSpec(project))),
+      },
+    ],
+    labeler: projectLabeler(project),
+    editedSuffix: t("pdf.editedSuffix"),
+    currency: project.currency,
+    formatLocale: project.formatLocale,
+    taxLabel: t(`tax.${project.taxType}`),
+    estimateConfirmed: project.status === "CONFIRMED",
+  });
+  // Dynamic imports: pdf-lib stays out of the first-load bundle (NFR §10).
+  const { renderEstimatePdf } = await import("../../pdf/render");
+  const { maybeAddDemoWatermark } = await import("../../pdf/demo-watermark");
+  return maybeAddDemoWatermark(await renderEstimatePdf(data));
 }
 
 function sameTarget(a: ManualEditData, b: ManualEditData): boolean {

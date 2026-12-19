@@ -7,10 +7,13 @@
 
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { enUS } from "../i18n";
 import { DEFAULT_PLASTER_PARAMS } from "./model/workflow";
+import { pageTextStreams } from "./test-page-streams";
 import type { RoomRecord } from "../data/db";
 
 // App modules load inside beforeAll — after the env stubs below are in place.
@@ -18,6 +21,8 @@ let App!: (typeof import("./App"))["App"];
 let ProjectsScreen!: (typeof import("./screens/ProjectsScreen"))["ProjectsScreen"];
 let ProjectScreen!: (typeof import("./screens/ProjectScreen"))["ProjectScreen"];
 let PdfScreen!: (typeof import("./screens/PdfScreen"))["PdfScreen"];
+let ResultScreen!: (typeof import("./screens/ResultScreen"))["ResultScreen"];
+let buildRoomPdfBytes!: (typeof import("./screens/ResultScreen"))["buildRoomPdfBytes"];
 let SettingsScreen!: (typeof import("./screens/SettingsScreen"))["SettingsScreen"];
 let PriceListScreen!: (typeof import("./screens/PriceListScreen"))["PriceListScreen"];
 let ProcurementScreen!: (typeof import("./screens/ProcurementScreen"))["ProcurementScreen"];
@@ -49,6 +54,7 @@ beforeAll(async () => {
   ({ ProjectsScreen } = await import("./screens/ProjectsScreen"));
   ({ ProjectScreen } = await import("./screens/ProjectScreen"));
   ({ PdfScreen } = await import("./screens/PdfScreen"));
+  ({ ResultScreen, buildRoomPdfBytes } = await import("./screens/ResultScreen"));
   ({ SettingsScreen } = await import("./screens/SettingsScreen"));
   ({ PriceListScreen } = await import("./screens/PriceListScreen"));
   ({ ProcurementScreen } = await import("./screens/ProcurementScreen"));
@@ -59,6 +65,18 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
 });
+
+/** Serves the real bundled Noto faces for the PDF renderer inside jsdom. */
+function stubFontFetch(): void {
+  const realFetch = globalThis.fetch.bind(globalThis);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL): Promise<Response> => {
+    const path = new URL(String(input), "https://localhost").pathname;
+    if (path === "/fonts/NotoSans-Regular.ttf" || path === "/fonts/NotoSans-Bold.ttf") {
+      return new Response(readFileSync(join(process.cwd(), "public", path)));
+    }
+    return realFetch(input as RequestInfo);
+  });
+}
 
 describe("demo build", () => {
   it("uses the demo database name", () => {
@@ -98,6 +116,58 @@ describe("demo build", () => {
     await screen.findByText(enUS["demo.dialog"]);
     const rooms = await dbModule.db.rooms.where("projectUuid").equals(projectId).toArray();
     expect(rooms).toHaveLength(2);
+  });
+
+  it("blocks duplication past the project cap with the upsell dialog", async () => {
+    const projectId = await repo.createProject("Only demo", "");
+    render(<ProjectScreen projectId={projectId} />);
+    await screen.findByRole("button", { name: enUS["common.duplicate"] });
+    // Other tests of this file already seeded projects — the cap is reached,
+    // so the dialog must open and the count must stay unchanged.
+    const before = await dbModule.db.projects.count();
+    expect(before).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: enUS["common.duplicate"] }));
+    await screen.findByText(enUS["demo.dialog"]);
+    const link = screen.getByRole("link", { name: enUS["demo.buy"] }) as HTMLAnchorElement;
+    expect(link.href).toBe(BUY_URL);
+    expect(await dbModule.db.projects.count()).toBe(before);
+  });
+
+  it("hides the room result share and download buttons", async () => {
+    const projectId = await repo.createProject("Result demo", "");
+    await repo.saveRoomWithWorks({
+      room: room(projectId, "res-room-1", 0),
+      works: [{ params: { ...DEFAULT_PLASTER_PARAMS, workUuid: "res-work-1" }, manualEdits: [], calculator: "PL", resultJson: null }],
+    });
+    render(<ResultScreen projectId={projectId} roomId="res-room-1" />);
+    await screen.findByText(enUS["demo.pdfNote"]);
+    expect(screen.queryByRole("button", { name: enUS["pdf.share"] })).toBeNull();
+    expect(screen.queryByRole("button", { name: enUS["pdf.download"] })).toBeNull();
+  });
+
+  it("watermarks the room result PDF bytes", async () => {
+    stubFontFetch();
+    try {
+      const projectId = await repo.createProject("Result bytes demo", "");
+      await repo.saveRoomWithWorks({
+        room: room(projectId, "res-bytes-1", 0),
+        works: [{ params: { ...DEFAULT_PLASTER_PARAMS, workUuid: "res-bytes-work-1" }, manualEdits: [], calculator: "PL", resultJson: null }],
+      });
+      const [projectRecord, roomRecord] = await Promise.all([
+        dbModule.db.projects.get(projectId),
+        dbModule.db.rooms.get("res-bytes-1"),
+      ]);
+      if (!projectRecord || !roomRecord) throw new Error("seed records missing");
+      const works = await repo.worksOfRoom(projectId, "res-bytes-1");
+      const prices = await repo.loadPriceMap();
+      // The exact bytes the share/download buttons hand out (v5.1).
+      const bytes = await buildRoomPdfBytes(projectRecord, roomRecord, works, prices);
+      const pages = await pageTextStreams(bytes);
+      expect(pages.length).toBeGreaterThanOrEqual(1);
+      for (const text of pages) expect(text).toContain("DEMO");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("hides PDF download, print and share", async () => {

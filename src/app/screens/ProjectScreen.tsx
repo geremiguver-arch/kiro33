@@ -189,6 +189,19 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
     location.hash = `#/project/${projectId}/room/${room.uuid}`;
   }
 
+  /**
+   * v5.1: the demo also caps duplication — the same upsell dialog as creation
+   * (a duplicated project would exceed the cap like a new one would).
+   */
+  async function duplicateAllowed(): Promise<boolean> {
+    if (!isDemoMode()) return true;
+    if ((await db.projects.count()) >= DEMO_LIMITS.maxProjects) {
+      setDemoLimit(true);
+      return false;
+    }
+    return true;
+  }
+
   /** v5: true when room creation may proceed; in the demo past the cap, opens the upsell dialog. */
   function roomCreationAllowed(): boolean {
     if (!isDemoMode() || rows === null) return true;
@@ -271,8 +284,11 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
           <Button
             kind="secondary"
             onClick={() => {
-              void duplicateProject(projectId, `${project.name} (copy)`).then(() => {
-                location.hash = "#/";
+              void duplicateAllowed().then((allowed) => {
+                if (!allowed) return;
+                void duplicateProject(projectId, `${project.name} (copy)`).then(() => {
+                  location.hash = "#/";
+                });
               });
             }}
           >
