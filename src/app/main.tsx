@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { registerServiceWorker } from "./pwa";
+import { listenForInstallPrompt } from "./install";
 import { loadAppSettings, markSeen, purgeExpiredTrash } from "../data/repo";
 import { setUiLocale } from "../i18n";
 import "../styles.css";
@@ -28,3 +29,7 @@ void markSeen()
   .catch(() => {});
 
 registerServiceWorker();
+
+// v5 stage 2: capture beforeinstallprompt once at boot so the Settings and
+// Install screens can offer the direct install button.
+listenForInstallPrompt();

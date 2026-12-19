@@ -16,6 +16,8 @@ export type Route =
   | { name: "prices" }
   | { name: "settings" }
   | { name: "trash" }
+  | { name: "install" }
+  | { name: "about" }
   | { name: "unknown" };
 
 export function parseRoute(hash: string): Route {
@@ -25,6 +27,8 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "prices") return { name: "prices" };
   if (parts[0] === "settings") return { name: "settings" };
   if (parts[0] === "trash") return { name: "trash" };
+  if (parts[0] === "install") return { name: "install" };
+  if (parts[0] === "about") return { name: "about" };
   if (parts[0] === "project" && parts[1] !== undefined) {
     if (parts[2] === "pdf") return { name: "pdf", projectId: parts[1] };
     if (parts[2] === "purchases") return { name: "purchases", projectId: parts[1] };

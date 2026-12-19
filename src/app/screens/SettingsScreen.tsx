@@ -45,6 +45,7 @@ import {
 import { formatBytes } from "../model/format";
 import { downloadJson } from "../share";
 import { applyUpdate, offlineReadiness, onPrecacheComplete, onUpdateAvailable, type OfflineReadiness } from "../pwa";
+import { canPromptInstall, onInstallPromptAvailable, promptInstall } from "../install";
 import { BottomNav, Button, ConfirmDialog, SaveStatusBadge, TextField, type SaveStatus } from "../components";
 import { isDemoMode } from "../../demo";
 
@@ -109,6 +110,10 @@ export function SettingsScreen() {
   const [decrypting, setDecrypting] = useState(false);
   // Stage 2: import confirmations go through the shared ConfirmDialog.
   const [pendingImport, setPendingImport] = useState<null | "add" | "replace">(null);
+  // v5 stage 2: the direct-install button (beforeinstallprompt captured).
+  const [promptReady, setPromptReady] = useState(canPromptInstall());
+
+  useEffect(() => onInstallPromptAvailable(() => setPromptReady(true)), []);
 
   useEffect(() => {
     void loadProfile().then(setProfile);
@@ -345,6 +350,19 @@ export function SettingsScreen() {
         </p>
         <p className="muted">{online ? t("settings.online") : t("settings.offline")}</p>
         <p className="warning">{t("settings.offlineNote")}</p>
+        {/* v5 stage 2: the direct install button — only when the browser
+            delivered beforeinstallprompt; otherwise the instructions cover it. */}
+        {promptReady && (
+          <div className="row-actions">
+            <Button onClick={() => void promptInstall()}>{t("install.button")}</Button>
+          </div>
+        )}
+        <p>
+          <a href="#/install">{t("settings.install")}</a> · {t("settings.installHint")}
+        </p>
+        <p>
+          <a href="#/about">{t("settings.about")}</a> · {t("settings.aboutHint")}
+        </p>
       </section>
 
       <section>
