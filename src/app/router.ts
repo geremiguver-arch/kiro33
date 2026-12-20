@@ -1,13 +1,15 @@
 /**
- * Hash router (no dependency): #/ , #/project/<id>, #/project/<id>/room/<id>,
- * #/project/<id>/room/<id>/result, #/project/<id>/purchases, #/prices,
- * #/settings, #/trash.
+ * Hash router (no dependency): #/ , #/estimates, #/tools, #/project/<id>,
+ * #/project/<id>/room/<id>, #/project/<id>/room/<id>/result,
+ * #/project/<id>/purchases, #/prices, #/settings, #/trash.
  */
 
 import { useEffect, useState } from "react";
 
 export type Route =
-  | { name: "projects" }
+  | { name: "home" }
+  | { name: "estimates" }
+  | { name: "tools" }
   | { name: "project"; projectId: string }
   | { name: "room"; projectId: string; roomId: string }
   | { name: "result"; projectId: string; roomId: string }
@@ -23,7 +25,9 @@ export type Route =
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "").replace(/\/+$/, "");
   const parts = path.split("/").filter((p) => p !== "");
-  if (parts.length === 0) return { name: "projects" };
+  if (parts.length === 0) return { name: "home" };
+  if (parts[0] === "estimates") return { name: "estimates" };
+  if (parts[0] === "tools") return { name: "tools" };
   if (parts[0] === "prices") return { name: "prices" };
   if (parts[0] === "settings") return { name: "settings" };
   if (parts[0] === "trash") return { name: "trash" };

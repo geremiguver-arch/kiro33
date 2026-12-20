@@ -10,6 +10,7 @@ import { parseCountInput, parseUserNumber, type CountErrorCode } from "../core/u
 import { formatMinor, parseMoneyMinor } from "./model/workflow";
 import { buyUrl } from "../demo";
 import { quickEstimateWithRoom } from "./quick-estimate";
+import { IconEstimates, IconHome, IconSettings, IconTools } from "./icons";
 import type { TraceStep } from "../core/calc";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -417,29 +418,45 @@ export function ErrorList({ messages }: { messages: readonly string[] }) {
 }
 
 /**
- * Bottom navigation (v7 stage A): four fixed entries. Every existing screen
- * stays reachable — Tools is a hub card linking the secondary screens
- * (price list, purchases CSV, templates, trash), Settings links install and
- * about as before.
+ * Bottom navigation (v7 stage C): the owner's four tabs — Home, Estimates,
+ * Tools, Settings. Home is the friendly landing (quick estimate + recent);
+ * Estimates is the full project list; Tools is the hub for the price list,
+ * trash, install and about; every pre-existing screen stays reachable.
  */
-export function BottomNav({ current }: { current: "projects" | "prices" | "settings" }) {
+export function BottomNav({ current }: { current: "home" | "estimates" | "tools" | "settings" }) {
   const items = [
-    { id: "home", href: "#/", label: t("nav.home") },
-    { id: "projects", href: "#/", label: t("nav.estimates") },
-    { id: "prices", href: "#/prices", label: t("nav.prices") },
-    { id: "settings", href: "#/settings", label: t("nav.settings") },
+    { id: "home", href: "#/", label: t("nav.home"), Icon: IconHome },
+    { id: "estimates", href: "#/estimates", label: t("nav.estimates"), Icon: IconEstimates },
+    { id: "tools", href: "#/tools", label: t("nav.tools"), Icon: IconTools },
+    { id: "settings", href: "#/settings", label: t("nav.settings"), Icon: IconSettings },
   ] as const;
-  // Home and Estimates both route to the project list in stage A (the Home
-  // screen arrives in stage C); the active mark follows the current prop.
-  const activeId: string = current;
   return (
     <nav className="bottom-nav" aria-label={t("nav.mainAria")}>
-      {items.map((item) => (
-        <a key={item.id} href={item.href} aria-current={item.id === activeId ? "page" : undefined}>
-          {item.label}
+      {items.map(({ id, href, label, Icon }) => (
+        <a key={id} href={href} aria-current={id === current ? "page" : undefined}>
+          <Icon size={22} decorative />
+          <span>{label}</span>
         </a>
       ))}
     </nav>
+  );
+}
+
+/**
+ * Tools-hub card (v7 stage C): an icon, a title and a one-line hint, the
+ * whole card one tap target with the colored left accent.
+ */
+export function CardLink({ to, icon, title, hint }: { to: string; icon: ReactNode; title: string; hint: string }) {
+  return (
+    <a className="card card-link card-tool" href={to}>
+      <span className="card-tool-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="card-tool-text">
+        <strong>{title}</strong>
+        <span className="muted">{hint}</span>
+      </span>
+    </a>
   );
 }
 

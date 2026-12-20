@@ -85,9 +85,11 @@ function stripComments(source: string): string {
 }
 
 /** Attribute names whose literal values are technical, never user copy. */
-const TECH_ATTR = /(?:className|aria-[a-zA-Z]+|role|type|accept|inputMode|href|id|key|viewBox|d|fill|stroke)\s*=\s*$/;
+const TECH_ATTR = /(?:className|aria-[a-zA-Z]+|role|type|accept|inputMode|href|id|key|viewBox|preserveAspectRatio|d|fill|stroke)\s*=\s*$/;
 /** Contexts whose literals are developer-facing, not UI copy. */
 const ERROR_CONTEXT = /(?:new\s+)?(?:Error|TypeError|RangeError|DOMException)\(\s*$/;
+/** API-call arguments that are technical selectors, never user copy. */
+const API_CONTEXT = /matchMedia\(\s*$/;
 /** Trace/formula step fields: symbolic calculation provenance, not UI chrome. */
 const TRACE_FIELD = /(?:detail|op)\s*:\s*$/;
 
@@ -103,6 +105,7 @@ function findViolations(source: string): string[] {
       const before = clean.slice(Math.max(0, match.index - 60), match.index).trimEnd();
       if (TECH_ATTR.test(before)) continue;
       if (ERROR_CONTEXT.test(before)) continue;
+      if (API_CONTEXT.test(before)) continue;
       if (TRACE_FIELD.test(before)) continue;
       violations.push(text);
     }

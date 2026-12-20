@@ -495,7 +495,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
         />
       )}
       {demoLimit && <DemoPaywallDialog onClose={() => setDemoLimit(false)} />}
-      <BottomNav current="projects" />
+      <BottomNav current="estimates" />
     </main>
   );
 }

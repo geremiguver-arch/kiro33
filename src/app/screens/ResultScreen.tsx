@@ -38,6 +38,7 @@ import { buildEstimatePdfData } from "../../pdf/estimatePdfData";
 import { downloadFile, shareOrDownloadPdf, type ShareOutcome } from "../share";
 import { isDemoMode } from "../../demo";
 import { Amount, BackBar, BottomNav, Button, DemoPaywallDialog, ErrorList, FlowStrip, MoneyField, NumField, SaveStatusBadge, Select, TextField, WhyView, type SaveStatus } from "../components";
+import { CountUp, ProgressRing } from "../motion";
 import { workTitleOf } from "./result-title";
 
 const GROUP_KEYS = GROUP_LABEL_KEYS;
@@ -125,6 +126,9 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
 
   /** Room total over ALL works (each through the core summarizer). */
   const roomTotal = workStates.reduce((acc, ws) => acc + workTotalMinor(ws.estimate.summary), 0n);
+  // Stage C: share of works with a fully evaluated document total (for the ring).
+  const pricedCount = workStates.filter((ws) => ws.estimate.summary.totalMinor !== null).length;
+  const pricedRatio = workStates.length === 0 ? 1 : pricedCount / workStates.length;
 
   const taxSpec = projectTaxSpec(project);
 
@@ -281,12 +285,18 @@ export function ResultScreen({ projectId, roomId }: { projectId: string; roomId:
         />
       ))}
 
-      {/* Recomputed live while adjustments and edits change — announced politely. */}
-      <p className="total project-total" aria-live="polite">
-        {t("result.roomTotal")}: {formatMinor(roomTotal)}
-      </p>
+      {/* Recomputed live while adjustments and edits change — announced politely.
+          Stage C: the total counts up and the ring shows the priced share of
+          works (the labelled text stays the accessible source of truth). */}
+      <div className="result-total-row">
+        <ProgressRing ratio={pricedRatio} />
+        <p className="total project-total" aria-live="polite">
+          {t("result.roomTotal")}: <CountUp minor={roomTotal} />
+          <span className="muted result-priced">{t("result.pricedProgress", { priced: pricedCount, total: workStates.length })}</span>
+        </p>
+      </div>
 
-      <BottomNav current="projects" />
+      <BottomNav current="estimates" />
     </main>
   );
 }

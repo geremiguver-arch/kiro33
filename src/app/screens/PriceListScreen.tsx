@@ -311,7 +311,7 @@ export function PriceListScreen() {
         />
       )}
 
-      <BottomNav current="prices" />
+      <BottomNav current="tools" />
     </main>
   );
 }

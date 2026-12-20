@@ -601,6 +601,17 @@ export const enUS = {
   "flow.wallsArea": "Walls area",
   "flow.addWork": "Add work",
   "flow.bagPrice": "Bag weight and price",
+
+  // v7 stage C: look & feel — Home landing, Tools hub, priced-progress ring
+  "home.allEstimates": "All estimates",
+  "tools.subtitle": "The working toolkit — prices, cleanup, install and info.",
+  "tools.priceListHint": "Unit prices the estimates pull from — edit per region and currency.",
+  "tools.trashHint": "Deleted projects and rooms, restorable before the retention days pass.",
+  "tools.installHint": "Put SmetaMaster on the home screen — it works fully offline.",
+  "tools.aboutHint": "What the app does and how your data stays on the device.",
+  "tools.projectTools": "Purchases, templates, CSV",
+  "tools.projectHint": "These live inside an estimate — open a project and use its action buttons.",
+  "result.pricedProgress": "{priced} of {total} works priced",
 } as const;
 
 export type MessageKey = keyof typeof enUS;

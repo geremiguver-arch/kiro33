@@ -169,7 +169,7 @@ export function PdfScreen({ projectId }: { projectId: string }) {
       {blobUrl !== null && (
         <iframe className="pdf-frame" src={blobUrl} title={t("pdf.title")} />
       )}
-      <BottomNav current="projects" />
+      <BottomNav current="estimates" />
     </main>
   );
 }
