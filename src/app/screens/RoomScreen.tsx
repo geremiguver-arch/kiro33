@@ -35,6 +35,7 @@ import { serializeSnapshot } from "../model/snapshot";
 import { LIMITS } from "../../core/units";
 import { WALL_IDS, type WallId } from "../../core/geometry";
 import { BackBar, Button, ConfirmDialog, CountField, FlowStrip, NumField, SaveStatusBadge, TextField, Toggle, type SaveStatus } from "../components";
+import { IconPaint, IconPlaster, IconTile } from "../icons";
 import { PlasterEditor } from "./plaster-editor";
 import { TileEditor } from "./tile-editor";
 import { PaintEditor } from "./paint-editor";
@@ -382,13 +383,13 @@ export function RoomScreen({ projectId, roomId }: { projectId: string; roomId: s
         ))}
         <div className="row-actions">
           <Button kind="secondary" onClick={() => addWork("PL")}>
-            {t("work.addPlaster")}
+            <IconPlaster size={18} /> {t("work.addPlaster")}
           </Button>
           <Button kind="secondary" onClick={() => addWork("TI")}>
-            {t("work.addTile")}
+            <IconTile size={18} /> {t("work.addTile")}
           </Button>
           <Button kind="secondary" onClick={() => addWork("PA")}>
-            {t("work.addPaint")}
+            <IconPaint size={18} /> {t("work.addPaint")}
           </Button>
         </div>
       </section>

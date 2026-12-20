@@ -1,61 +1,59 @@
-
-.pdf-frame {
-  width: 100%;
-  height: 70vh;
-  min-height: 24rem;
-  border: 1px solid #d5d9e0;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.update-notice {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0.75rem;
-  background: #eef3fb;
-  border-bottom: 1px solid #d5d9e0;
-}
-
-/* v5 stage 1: the persistent demo banner. Sticky in the flow — it occupies
-   layout space, so it never overlaps content. Colors: #8a5300 on #fff4e0
-   and the #0a4dbb link both clear the AA contrast bar. */
-.demo-banner {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  padding: 0.5rem 0.75rem;
-  background: #fff4e0;
-  border-bottom: 1px solid #e8c78a;
-  color: #8a5300;
-  font-size: 0.95rem;
-}
-
-.demo-banner-link {
-  color: #0a4dbb;
-  font-weight: 600;
-  text-decoration: underline;
-  min-height: 2.75rem;
-  display: inline-flex;
-  align-items: center;
-}
-
-/* SmetaMaster stage 3 — mobile-first (F-13). 320px: no horizontal scroll,
-   large touch targets, estimate as cards; desktop stays clean. */
+/**
+ * SmetaMaster stage C — the full premium look: dark navy + gold, large
+ * rounded cards with soft shadows and colored accents, consistent icons,
+ * living Home background, motion. Built on the stage-A design tokens.
+ *
+ * Motion budget (brief §3): 150–500ms, transform/opacity only; everything
+ * freezes under prefers-reduced-motion and while body.animations-paused
+ * (App toggles it on document.hidden).
+ *
+ * .pdf-frame stays white — it previews the white paper document.
+ */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   line-height: 1.5;
+}
+
+/* Design tokens ---------------------------------------------------------- */
+:root {
+  /* v7 stage A base — navy + gold. */
+  --navy-bg: #101b2e;
+  --navy-surface: #1a2a44;
+  --gold: #d9a441;
+  --gold-strong: #b8842c;
+  --on-gold: #1a1205;
+  --success: #1c6b34;
+  --error: #a11;
+
+  /* v7 stage C: the extended surface and text ramp. */
+  --navy-deep: #0b1422;
+  --navy-raised: #223452;
+  --text-main: #f0f4fa;
+  --text-muted: #a7b4cb;
+  --line: #3a5078;
+  --line-soft: #2a3d5e;
+  --focus: #8fb7ff;
+
+  /* Living-background palette (Home). */
+  --bg-sky-top: #0d1728;
+  --bg-sky-bottom: #16283f;
+  --bg-grid: rgba(120, 156, 214, 0.13);
+  --bg-skyline-back: #1c3050;
+  --bg-skyline-front: #15243c;
+  --particle-glow: rgba(233, 196, 118, 0.9);
+
+  /* Card accents (one per work type / hub card). */
+  --accent-gold: var(--gold);
+  --accent-teal: #4fb3a9;
+  --accent-violet: #9d7bd8;
+  --accent-clay: #d8845c;
+
+  --radius-card: 18px;
+  --radius-btn: 13px;
+  --shadow-soft: 0 4px 20px rgba(5, 10, 20, 0.45);
+  --shadow-raise: 0 8px 28px rgba(5, 10, 20, 0.55);
 }
 
 * {
@@ -65,8 +63,8 @@
 
 body {
   margin: 0;
-  background: #f7f7f8;
-  color: #1c1c1e;
+  background: var(--navy-bg);
+  color: var(--text-main);
 }
 
 .app {
@@ -90,22 +88,46 @@ h3 {
   margin: 1rem 0 0.4rem;
 }
 
+a {
+  color: var(--gold);
+}
+
 .muted {
-  color: #666;
+  color: var(--text-muted);
   font-size: 0.9rem;
 }
 
-/* Cards ---------------------------------------------------------------- */
+/* Cards — large radii, soft shadows, colored left accent ----------------- */
 .card {
-  background: #fff;
-  border: 1px solid #e2e2e7;
-  border-radius: 10px;
-  padding: 0.75rem;
+  position: relative;
+  background: var(--navy-surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
   margin: 0.6rem 0;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
 }
+
+/* The colored accent: a rounded bar hugging the card's left edge. */
+.card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--accent-gold);
+}
+
+.card-accent-gold::before { background: var(--accent-gold); }
+.card-accent-teal::before { background: var(--accent-teal); }
+.card-accent-violet::before { background: var(--accent-violet); }
+.card-accent-clay::before { background: var(--accent-clay); }
 
 /* Collapsible card header — a button, so it needs a 44px touch target. */
 .card-header {
@@ -120,13 +142,14 @@ h3 {
   font-size: 1rem;
   text-align: left;
   width: 100%;
+  color: inherit;
 }
 
 .backlink {
   min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
-  color: #0a6cff;
+  color: var(--gold);
   text-decoration: none;
 }
 
@@ -139,12 +162,31 @@ h3 {
   padding: 0.25rem 0.25rem 0.5rem;
 }
 
+/* Tools-hub card: icon left, text right (v7 stage C). */
+.card-tool {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.card-tool-icon {
+  display: inline-flex;
+  color: var(--gold);
+  flex: 0 0 auto;
+}
+
+.card-tool-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
 .empty {
-  border: 1px dashed #c9c9cf;
-  border-radius: 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-card);
   padding: 1.25rem 1rem;
   text-align: center;
-  color: #555;
+  color: var(--text-muted);
   margin: 0.75rem 0;
 }
 
@@ -153,40 +195,58 @@ h3 {
   margin: 0 0 0.25rem;
 }
 
-/* Buttons — large touch targets (F-13) --------------------------------- */
+/* Buttons — gold primary, soft bounce on press --------------------------- */
 .btn {
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-btn);
   border: 1px solid transparent;
   font-size: 1rem;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   text-decoration: none;
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1); /* soft bounce */
 }
 
+.btn svg {
+  flex: 0 0 auto;
+}
+
+/* Dark theme default: the gold button IS the primary action — same as the
+   reference app. AA contrast: #1a1205 on #d9a441 ≈ 8.6:1 (stage A measure). */
 .btn-primary {
-  background: #0a6cff;
-  color: #fff;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 600;
+  box-shadow: var(--shadow-soft);
 }
 
 .btn-secondary {
-  background: #eef1f5;
-  color: #1c1c1e;
-  border-color: #d5d8de;
+  background: var(--navy-raised);
+  color: var(--text-main);
+  border-color: var(--line);
 }
 
 .btn-danger {
-  background: #fff;
-  color: #c62828;
-  border-color: #e5a3a3;
+  background: transparent;
+  color: #ff9e9e;
+  border-color: #7a3a3a;
 }
 
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.btn:active {
+  transform: scale(0.94);
+}
+
+.btn-primary:active {
+  transform: scale(0.93);
 }
 
 .row-actions {
@@ -201,7 +261,7 @@ h3 {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(4, 8, 16, 0.66);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -210,12 +270,13 @@ h3 {
 }
 
 .dialog {
-  background: var(--surface, #fff);
-  border-radius: 12px;
+  background: var(--navy-surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
   padding: 1rem;
   max-width: 24rem;
   width: 100%;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-raise);
 }
 
 .dialog-message {
@@ -227,12 +288,12 @@ h3 {
 .dialog-body {
   margin: 0 0 0.75rem;
   font-size: 0.95rem;
-  color: var(--text-secondary, #445);
+  color: var(--text-muted);
 }
 
 .confirm-text {
   font-size: 0.9rem;
-  color: #8a1f1f;
+  color: #ff9e9e;
   width: 100%;
 }
 
@@ -249,18 +310,29 @@ h3 {
   min-height: 2.75rem;
   padding: 0.4rem 0.6rem;
   font-size: 1rem;
-  border: 1px solid #c9c9cf;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--navy-deep);
+  color: var(--text-main);
   width: 100%;
 }
 
+.field input::placeholder {
+  color: #8091b2; /* 4.6:1 on the input navy — placeholders sit above AA */
+}
+
+/* Keep the native picker legible on dark selects. */
+.field select option {
+  background: var(--navy-deep);
+  color: var(--text-main);
+}
+
 .field input.invalid {
-  border-color: #c62828;
+  border-color: #e07a7a;
 }
 
 .field-error {
-  color: #c62828;
+  color: #ff9e9e;
   font-size: 0.8rem;
 }
 
@@ -281,12 +353,24 @@ h3 {
 .toggle input {
   width: 1.4rem;
   height: 1.4rem;
+  accent-color: var(--gold);
 }
 
 .toggle-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
+}
+
+/* Inputs get the focus ring everywhere (keyboard visibility on dark). */
+.field input:focus-visible,
+.field select:focus-visible,
+.btn:focus-visible,
+a:focus-visible,
+.why-toggle:focus-visible,
+.linklike:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Summary dl ------------------------------------------------------------ */
@@ -299,7 +383,7 @@ dl,
 }
 
 dt {
-  color: #555;
+  color: var(--text-muted);
 }
 
 dd {
@@ -322,21 +406,51 @@ dd {
   font-size: 1.1rem;
 }
 
+/* Stage C: the Result total row — ring fills beside the counting-up total. */
+.result-total-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0.75rem 0;
+}
+
+.result-total-row .project-total {
+  margin: 0;
+}
+
+.result-priced {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.progress-ring-track {
+  stroke: rgba(217, 164, 65, 0.2);
+}
+
+.progress-ring-fill {
+  stroke: var(--gold);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dashoffset 500ms ease-out;
+}
+
 /* Warnings and errors --------------------------------------------------- */
 .warning {
-  color: #8a5300;
-  background: #fff4e0;
-  border: 1px solid #e8c78a;
-  border-radius: 6px;
+  color: #f5d9a8;
+  background: #2c200d;
+  border: 1px solid #6e5426;
+  border-radius: 10px;
   padding: 0.25rem 0.6rem;
   font-size: 0.9rem;
 }
 
 .errors {
-  color: #a11;
-  background: #fdeaea;
-  border: 1px solid #e5a3a3;
-  border-radius: 6px;
+  color: #ff9e9e;
+  background: #341313;
+  border: 1px solid #7a3a3a;
+  border-radius: 10px;
   padding: 0.5rem 0.75rem;
   margin: 0.5rem 0;
 }
@@ -363,22 +477,22 @@ dd {
 }
 
 .source-badge.source-auto {
-  background: #e8f1ff;
-  color: #0a4dbb;
+  background: #16294d;
+  color: #9cc0f7;
 }
 
 .source-badge.source-edited {
-  background: #fff1d6;
-  color: #8a5300;
+  background: #32250e;
+  color: #f0cf8e;
 }
 
 .source-badge.source-manual {
-  background: #e6f5ea;
-  color: #1c6b34;
+  background: #14301e;
+  color: #9fd8ae;
 }
 
 .amount-incomplete {
-  color: #8a5300;
+  color: #f0cf8e;
 }
 
 /* Why? ------------------------------------------------------------------ */
@@ -390,7 +504,7 @@ dd {
 .linklike {
   background: none;
   border: none;
-  color: #0a6cff;
+  color: var(--gold);
   font-size: 0.9rem;
   cursor: pointer;
   padding: 0.25rem 0;
@@ -401,7 +515,7 @@ dd {
   margin: 0.25rem 0 0;
   padding-left: 1rem;
   font-size: 0.85rem;
-  color: #444;
+  color: var(--text-muted);
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -415,7 +529,7 @@ dd {
 .why-exact,
 .why-rounded {
   display: block;
-  color: #666; /* 5.4:1 on the page background — #777 was 4.48:1, below AA */
+  color: var(--text-muted);
 }
 
 /* Save badge ------------------------------------------------------------ */
@@ -427,18 +541,18 @@ dd {
 }
 
 .save-saving {
-  background: #eef1f5;
-  color: #444;
+  background: var(--navy-raised);
+  color: var(--text-muted);
 }
 
 .save-saved {
-  background: #e6f5ea;
-  color: #1c6b34;
+  background: #14301e;
+  color: #9fd8ae;
 }
 
 .save-error {
-  background: #fdeaea;
-  color: #a11;
+  background: #341313;
+  color: #ff9e9e;
 }
 
 /* Back bar + bottom nav -------------------------------------------------- */
@@ -451,7 +565,7 @@ dd {
 
 .backbar-title {
   font-weight: 600;
-  color: #444;
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -463,31 +577,36 @@ dd {
   right: 0;
   bottom: 0;
   display: flex;
-  background: #fff;
-  border-top: 1px solid #e2e2e7;
+  background: var(--navy-deep);
+  border-top: 1px solid var(--line-soft);
   z-index: 10;
+  padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
 .bottom-nav a {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
   text-align: center;
-  padding: 0.9rem 0.25rem;
+  padding: 0.5rem 0.25rem;
   min-height: 2.75rem;
-  color: #555;
+  color: var(--text-muted);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.72rem;
 }
 
 .bottom-nav a[aria-current="page"] {
-  color: #0a6cff;
+  color: var(--gold);
   font-weight: 600;
 }
 
 /* Loading skeletons ------------------------------------------------------ */
 .skeleton {
   height: 4rem;
-  border-radius: 10px;
-  background: linear-gradient(90deg, #ececf0 25%, #f6f6f8 50%, #ececf0 75%);
+  border-radius: 14px;
+  background: linear-gradient(90deg, #16243c 25%, #223452 50%, #16243c 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s infinite;
   margin: 0.6rem 0;
@@ -504,6 +623,151 @@ dd {
 
 .save-row {
   margin-top: 1rem;
+}
+
+/* Stage C: screen slide transition — transform/opacity only, 240ms. */
+.screen-view {
+  animation: screen-in 240ms ease-out;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Stage C: cards fade/slide in on mount, capped stagger. */
+.card,
+.empty {
+  animation: card-in 300ms ease-out both;
+}
+
+.card:nth-of-type(2) { animation-delay: 40ms; }
+.card:nth-of-type(3) { animation-delay: 80ms; }
+.card:nth-of-type(n + 4) { animation-delay: 120ms; }
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Living background (Home) ----------------------------------------------- */
+.home-screen {
+  position: relative;
+  min-height: 100vh;
+}
+
+.home-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  animation: bg-breathe 7s ease-in-out infinite;
+}
+
+.home-bg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes bg-breathe {
+  0%,
+  100% {
+    opacity: 0.86;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Skyline drift: slow horizontal translate loops, opposite directions. */
+.home-bg-skyline-back {
+  animation: skyline-drift 64s linear infinite alternate;
+}
+
+.home-bg-skyline-front {
+  animation: skyline-drift 46s linear infinite alternate-reverse;
+}
+
+@keyframes skyline-drift {
+  from {
+    transform: translateX(-14px);
+  }
+  to {
+    transform: translateX(14px);
+  }
+}
+
+/* Particles: rise slowly and twinkle. Fixed small count — cheap Android. */
+.home-bg-particle {
+  fill: var(--particle-glow);
+  animation: particle-rise linear infinite;
+}
+
+@keyframes particle-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-46px);
+  }
+}
+
+.home-content {
+  position: relative;
+}
+
+.home-greeting {
+  margin-top: 1.5rem;
+}
+
+.home-subtitle {
+  color: var(--text-muted);
+  margin-top: -0.25rem;
+}
+
+.home-all-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.link-gold {
+  color: var(--gold);
+}
+
+.tools-project-hint {
+  flex-direction: row;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.tools-hint-icon {
+  color: var(--gold);
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 0.15rem;
 }
 
 /* Desktop: keep the same column, centered — the layout does not break. */
@@ -529,55 +793,38 @@ dd {
   }
 }
 
-/* v7 stage A: design tokens (stage C will build the full premium look on
-   these — dark navy + gold, soft shadows, large radii). Only transform/
-   opacity animate; prefers-reduced-motion and document.hidden pause them. */
-:root {
-  --navy-bg: #101b2e;
-  --navy-surface: #1a2a44;
-  --gold: #d9a441;
-  --gold-strong: #b8842c;
-  --on-gold: #1a1205;
-  --text-main: #1c1c1e;
-  --text-secondary: #555;
-  --success: #1c6b34;
-  --error: #a11;
-  --radius-card: 18px;
-  --radius-btn: 13px;
-  --shadow-soft: 0 4px 20px rgba(16, 27, 46, 0.10);
+/* Demo banner: dark-amber restyle, same AA-checked ramp (#f5d9a8 on
+   #2c200d ≈ 9:1; the gold link button keeps its 8.6:1). */
+.demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+  background: #2c200d;
+  border-bottom: 1px solid #6e5426;
+  color: #f5d9a8;
+  font-size: 0.95rem;
 }
 
-/* Gold primary action (v7 stage A): the Quick estimate button and the demo
-   banner buy button. AA contrast: #1a1205 on #d9a441 ≈ 8.6:1. */
-.btn-gold {
-  background: var(--gold);
-  color: var(--on-gold);
-  font-weight: 700;
-  box-shadow: var(--shadow-soft);
+.update-notice {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: #16294d;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-main);
 }
 
-.btn-gold:active {
-  transform: scale(0.97);
-}
-
-.btn:active {
-  transform: scale(0.98);
-}
-
-.btn {
-  transition: transform 180ms ease;
-}
-
-/* The big first-minute action (v7 stage A). */
-.btn-hero {
-  width: 100%;
-  min-height: 3.5rem;
-  font-size: 1.15rem;
-  margin: 0.75rem 0 0.25rem;
-}
-
-/* Demo banner (v7 stage A fix): the text wraps instead of being clipped,
-   the buy button is a compact gold tap target. */
 .demo-banner-text {
   flex: 1 1 12rem;
   min-width: 0;
@@ -593,6 +840,27 @@ dd {
   font-size: 0.9rem;
 }
 
+/* Gold primary action (v7 stage A): kept for the Quick estimate button and
+   the demo banner buy button. */
+.btn-gold {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 700;
+  box-shadow: var(--shadow-soft);
+}
+
+.btn-gold:active {
+  transform: scale(0.93);
+}
+
+/* The big first-minute action (v7 stage A). */
+.btn-hero {
+  width: 100%;
+  min-height: 3.5rem;
+  font-size: 1.15rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
 /* Guided flow strip (v7 stage A): the next highlighted action per screen. */
 .flow-strip {
   display: flex;
@@ -604,7 +872,7 @@ dd {
 }
 
 .flow-step {
-  color: var(--text-secondary);
+  color: var(--text-muted);
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
 }
@@ -616,11 +884,11 @@ dd {
 }
 
 .flow-step.flow-done {
-  color: var(--success);
+  color: #9fd8ae;
 }
 
 .flow-arrow {
-  color: var(--text-secondary);
+  color: var(--text-muted);
 }
 
 /* First-run welcome overlay (v7 stage A): opaque, above everything; the
@@ -643,7 +911,7 @@ dd {
   background: var(--navy-surface);
   border-radius: var(--radius-card);
   padding: 1.75rem 1.5rem;
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow-raise);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -653,6 +921,7 @@ dd {
 .welcome-card h1 {
   font-size: 1.35rem;
   margin: 0;
+  color: var(--gold);
 }
 
 .welcome-card p {
@@ -665,25 +934,6 @@ dd {
   font-size: 1.1rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .btn,
-  .btn-gold,
-  .skeleton {
-    transition: none;
-    animation: none;
-    transform: none;
-  }
-}
-
-/* jsdom-visible pause hook: the app sets animations-paused on
-   document.hidden via the class; combined with the media query above. */
-.animations-paused .btn,
-.animations-paused .btn-gold,
-.animations-paused .skeleton {
-  animation: none;
-  transition: none;
-}
-
 /* v5 stage 2: install instructions — numbered steps inside the card look. */
 .install-steps ol {
   margin: 0.4rem 0;
@@ -691,4 +941,56 @@ dd {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+/* Motion freeze: reduced motion or a hidden tab → static states. */
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn-gold,
+  .skeleton,
+  .screen-view,
+  .card,
+  .empty,
+  .home-bg,
+  .home-bg-skyline-back,
+  .home-bg-skyline-front,
+  .home-bg-particle,
+  .progress-ring-fill {
+    transition: none;
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
+
+  .progress-ring-fill {
+    /* Static frame at the target fill is applied by the component. */
+    transition: none;
+  }
+}
+
+/* jsdom-visible pause hook: the app sets animations-paused on
+   document.hidden via the class; combined with the media query above. */
+.animations-paused .btn,
+.animations-paused .btn-gold,
+.animations-paused .skeleton,
+.animations-paused .screen-view,
+.animations-paused .card,
+.animations-paused .empty,
+.animations-paused .home-bg,
+.animations-paused .home-bg-skyline-back,
+.animations-paused .home-bg-skyline-front,
+.animations-paused .home-bg-particle,
+.animations-paused .progress-ring-fill {
+  animation: none;
+  transition: none;
+}
+
+/* The PDF preview frame stays white — it shows the paper document. */
+.pdf-frame {
+  width: 100%;
+  height: 70vh;
+  min-height: 24rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
 }

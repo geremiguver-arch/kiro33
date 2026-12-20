@@ -119,7 +119,7 @@ export function TrashScreen() {
         </article>
       ))}
 
-      <BottomNav current="settings" />
+      <BottomNav current="tools" />
     </main>
   );
 }

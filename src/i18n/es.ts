@@ -605,4 +605,15 @@ export const es: Dictionary = {
   "flow.wallsArea": "Área de paredes",
   "flow.addWork": "Añadir trabajo",
   "flow.bagPrice": "Peso del saco y precio",
+
+  // v7 stage C: look & feel — Home landing, Tools hub, priced-progress ring
+  "home.allEstimates": "Todos los presupuestos",
+  "tools.subtitle": "El kit de trabajo — precios, limpieza, instalación e información.",
+  "tools.priceListHint": "Los precios unitarios que usan los presupuestos — edítalos por región y moneda.",
+  "tools.trashHint": "Proyectos y habitaciones eliminados, restaurables antes de que pasen los días de retención.",
+  "tools.installHint": "Pon SmetaMaster en la pantalla de inicio — funciona totalmente sin conexión.",
+  "tools.aboutHint": "Qué hace la aplicación y cómo tus datos permanecen en el dispositivo.",
+  "tools.projectTools": "Compras, plantillas, CSV",
+  "tools.projectHint": "Están dentro de un presupuesto — abre un proyecto y usa sus botones de acción.",
+  "result.pricedProgress": "{priced} de {total} trabajos con precio",
 };

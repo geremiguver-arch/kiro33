@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { HomeScreen } from "./screens/HomeScreen";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ProjectScreen } from "./screens/ProjectScreen";
 import { RoomScreen } from "./screens/RoomScreen";
@@ -11,6 +12,7 @@ import { ResultScreen } from "./screens/ResultScreen";
 import { PdfScreen } from "./screens/PdfScreen";
 import { ProcurementScreen } from "./screens/ProcurementScreen";
 import { PriceListScreen } from "./screens/PriceListScreen";
+import { ToolsScreen } from "./screens/ToolsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { TrashScreen } from "./screens/TrashScreen";
 import { InstallScreen } from "./screens/InstallScreen";
@@ -65,8 +67,12 @@ export function App() {
   }, [route]);
   const screen = (() => {
     switch (route.name) {
-    case "projects":
+    case "home":
+      return <HomeScreen />;
+    case "estimates":
       return <ProjectsScreen />;
+    case "tools":
+      return <ToolsScreen />;
     case "project":
       return <ProjectScreen key={route.projectId} projectId={route.projectId} />;
     case "room":
@@ -97,11 +103,18 @@ export function App() {
       );
     }
   })();
+  // Stage C: the route key re-mounts the view so the slide-in transition
+  // (CSS, transform/opacity only) runs on every navigation.
+  const routeKey = route.name === "home" || route.name === "estimates" || route.name === "tools" || route.name === "settings" || route.name === "prices" || route.name === "trash" || route.name === "install" || route.name === "about" || route.name === "unknown"
+    ? route.name
+    : `${route.name}:${route.projectId}`;
   return (
     <div ref={screenRef} tabIndex={-1} style={{ outline: "none" }}>
       {isDemoMode() && <DemoBanner />}
       <UpdateNotice />
-      {screen}
+      <div key={routeKey} className="screen-view">
+        {screen}
+      </div>
       {welcome && (
         <WelcomeOverlay
           onStart={() => {

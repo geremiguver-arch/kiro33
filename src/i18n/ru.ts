@@ -605,4 +605,15 @@ export const ru: Dictionary = {
   "flow.wallsArea": "Площадь стен",
   "flow.addWork": "Добавить работу",
   "flow.bagPrice": "Вес мешка и цена",
+
+  // v7 stage C: look & feel — Home landing, Tools hub, priced-progress ring
+  "home.allEstimates": "Все сметы",
+  "tools.subtitle": "Рабочие инструменты — цены, очистка, установка и справка.",
+  "tools.priceListHint": "Единичные цены, из которых собираются сметы, — правьте по региону и валюте.",
+  "tools.trashHint": "Удалённые проекты и комнаты — восстановление до конца срока хранения.",
+  "tools.installHint": "Поставьте СметаМастер на главный экран — он полностью работает офлайн.",
+  "tools.aboutHint": "Что делает приложение и почему данные остаются на устройстве.",
+  "tools.projectTools": "Закупки, шаблоны, CSV",
+  "tools.projectHint": "Они живут внутри сметы — откройте проект и воспользуйтесь его кнопками.",
+  "result.pricedProgress": "С ценой: {priced} из {total} работ",
 };

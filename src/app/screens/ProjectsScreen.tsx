@@ -238,7 +238,7 @@ export function ProjectsScreen() {
 
       {demoLimit && <DemoPaywallDialog onClose={() => setDemoLimit(false)} />}
 
-      <BottomNav current="projects" />
+      <BottomNav current="estimates" />
     </main>
   );
 }
