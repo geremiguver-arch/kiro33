@@ -36,6 +36,33 @@ final stage: `npm run build:demo` (VITE_DEMO=1 → dist-demo/) and
 About through the existing package.json import, the README
 "Builds & selling" section with the reviewer acceptance checklist, and
 the shippable archives SmetaMaster-v5-demo.zip / SmetaMaster-v5-full.zip.
+Release 7 shipped in four stages, each merged to `main` separately:
+stage A — the first minute and blocking bugs (quick estimate, first-run
+welcome, price-input fixes; PR #28); stage B — the new demo rules (the
+calculation core is free, the paywall gates only paid actions; PR #29);
+stage C — the look (dark navy + gold identity, living home background,
+motion and splash; PR #30); stage D — PDF and release: stylized PDF
+headers/footers in the app identity (app logo, navy + gold accents,
+project name and date in the header; brand + date and page numbers in
+the footer) drawn through the renderer's existing header/footer/color
+extension points — src/core, the pdf-lib engine, the Noto Sans embedding
+and the text-layer CMaps are untouched, and the pagination logic (the
+vertical line flow and BOTTOM_LIMIT) is the same, verified by an
+old-vs-new render comparison (same page counts, same drawn money strings
+for 1/5/30/80 rooms). Version «7» shown in Settings through the existing
+package.json import; SW cache names `smetamaster-cache-7-demo-<hash>` /
+`smetamaster-cache-7-full-<hash>`; the shippable archives
+SmetaMaster-v7-demo.zip / SmetaMaster-v7-full.zip.
+
+### Release 7: PDF header/footer styling (decision)
+
+The styling touches only the renderer's existing extension points: the
+header block (navy title, app icon top right, gold rule under the
+block), the footer (brand + document date on the left, the page label on
+the right, over a gold hairline) and a slim running header inside the
+top margin of continuation pages (project name + mark, above the content
+area). The DEMO watermark mechanism (`maybeAddDemoWatermark`, applied
+over the finished bytes) is unchanged.
 
 ### Release 5: SW cache of the two builds (decision)
 

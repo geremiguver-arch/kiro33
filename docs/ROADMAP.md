@@ -61,6 +61,26 @@ below; everything else stays deferred.
 - ~~Rebuilt and re-shipped the archives SmetaMaster-v6-demo.zip and
   SmetaMaster-v6-full.zip from the renumbered codebase~~ — this PR.
 
+## Shipped in release 7 (stages A–D)
+
+Release 7 shipped in four stages, each merged to `main` separately:
+
+- ~~Stage A — the first minute and blocking bugs: quick estimate, first-run
+  welcome, price-input fixes~~ — PR #28.
+- ~~Stage B — new demo rules: the calculation core is free, the paywall
+  gates only paid actions (PDF export/share/print, backup, price CSV,
+  procurement, templates, extra projects/rooms) through one upsell
+  dialog~~ — PR #29.
+- ~~Stage C — the look: dark navy + gold identity, living home background,
+  motion and splash, bottom navigation~~ — PR #30.
+- Stage D — PDF and release (this PR): stylized PDF headers/footers in
+  the app identity (logo, navy + gold accents, project name and date in
+  the header; brand + date and page numbers in the footer) — the numbers
+  and the pagination logic are unchanged; version «7» shown in Settings;
+  SW cache names `smetamaster-cache-7-demo-<hash>` /
+  `smetamaster-cache-7-full-<hash>`; the shippable archives
+  SmetaMaster-v7-demo.zip and SmetaMaster-v7-full.zip.
+
 ## Engineering backlog (from the release 3 work)
 
 - **axe-core coverage could widen** beyond the main screens (PDF screen is

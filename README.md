@@ -5,6 +5,26 @@ measure rooms, calculate plastering and tiling, hand the client an
 estimate PDF — with no server, no accounts and no cloud sync. All data
 stays on the device (IndexedDB via Dexie).
 
+## Release 7 (stages A–D)
+
+Release 7 shipped in four stages, each merged to `main` separately:
+
+- **Stage A — the first minute and blocking bugs** (PR #28): quick
+  estimate from the home screen, first-run welcome, price-input fixes.
+- **Stage B — new demo rules** (PR #29): the calculation core is free —
+  calculations, rooms and works work without payment; the paywall gates
+  only paid actions (PDF export/share/print, backup, price CSV,
+  procurement, templates, extra projects/rooms), each through one
+  upsell dialog with the Payhip link.
+- **Stage C — the look** (PR #30): dark navy + gold identity, living
+  home background, motion and splash, bottom navigation.
+- **Stage D — PDF and release** (this PR): stylized PDF headers/footers
+  in the app identity (logo, navy + gold accents, project name and date
+  in the header; brand + date and page numbers in the footer) without
+  changing any number or the pagination logic; version «7» shown in
+  Settings; the shippable archives SmetaMaster-v7-demo.zip and
+  SmetaMaster-v7-full.zip.
+
 Scope (release 4): regions US/UA/RU/PL with their currencies
 (USD/UAH/RUB/PLN), unit systems and tax models (US sales tax, VAT for
 UA/RU/PL); UI languages en-US/es/ru/pl, independent of the project
@@ -75,7 +95,7 @@ time by `src/demo.ts`:
 | Buy banner with the price | shown (links to `VITE_BUY_URL`) | never shown |
 | IndexedDB | `smetamaster-demo` | `smetamaster` |
 
-The version number is a bare «6» in both builds (the owner numbering rule:
+The version number is a bare «7» in both builds (the owner numbering rule:
 ordinal integers, no suffixes in the NUMBER). The demo/full distinction
 lives only in the archive names and the build variant of the service-worker
 cache (see below). Set `VITE_BUY_URL` to the Payhip page when building the
@@ -92,8 +112,8 @@ can share ONE domain under different paths (e.g. `/` for the demo,
 `/full/` for the full app) because the service-worker cache name carries
 the build variant:
 
-- `smetamaster-cache-6-demo-<hash>` (demo build),
-- `smetamaster-cache-6-full-<hash>` (full build),
+- `smetamaster-cache-7-demo-<hash>` (demo build),
+- `smetamaster-cache-7-full-<hash>` (full build),
 
 so a worker of one build can never pick up the other build's bundle — the
 decision and its reasoning are recorded in `docs/SPEC.md` (release 5).
@@ -114,8 +134,8 @@ npm ci && npm run check && npm run build:demo && npm run build:full
    export/import, price CSV import/export and the procurement list are
    absent; the buy banner with the price is visible.
 4. The full build has none of the above restrictions and no banner.
-5. `sw.js` in `dist-demo/` says `__CACHE_VERSION__ = "5-demo-…"`, in
-   `dist-full/` — `"5-full-…"`.
+5. `sw.js` in `dist-demo/` says `__CACHE_VERSION__ = "7-demo-…"`, in
+   `dist-full/` — `"7-full-…"`.
 
 ## Architecture
 

@@ -22,6 +22,7 @@ import {
   rgb,
   type PDFDict,
   type PDFFont,
+  type PDFImage,
   type PDFPage,
 } from "pdf-lib";
 import type { Font as FontkitFont } from "@pdf-lib/fontkit";
@@ -39,7 +40,10 @@ const LINE = 14;
 
 const ink = rgb(0.1, 0.1, 0.1);
 const muted = rgb(0.45, 0.45, 0.45);
-const accent = rgb(0.15, 0.35, 0.65);
+/** v7 stage D: the app's navy + gold identity (styles.css --navy-surface / --gold). */
+const navy = rgb(0x1a / 0xff, 0x2a / 0xff, 0x44 / 0xff);
+const gold = rgb(0xd9 / 0xff, 0xa4 / 0xff, 0x41 / 0xff);
+const goldStrong = rgb(0xb8 / 0xff, 0x84 / 0xff, 0x2c / 0xff);
 const draftRed = rgb(0.75, 0.15, 0.15);
 
 /** Money in the document's regional snapshot format (F-14). */
@@ -70,6 +74,24 @@ export async function loadDefaultFonts(): Promise<PdfFonts> {
   return { regular, bold };
 }
 
+/** The app icon ships from the origin like the fonts; the SW precaches it. */
+const LOGO_PATH = "/icons/icon-192.png";
+
+/**
+ * v7 stage D header logo: the app icon (navy + gold house). Decorative —
+ * when it cannot load (e.g. node tests fetch no origin), the header keeps
+ * its navy/gold look and falls back to the drawn vector mark.
+ */
+export async function loadDefaultLogo(): Promise<Uint8Array | null> {
+  try {
+    const response = await fetch(LOGO_PATH);
+    if (!response.ok) return null;
+    return new Uint8Array(await response.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 interface DrawState {
   readonly doc: PDFDocument;
   page: PDFPage;
@@ -83,6 +105,10 @@ interface DrawState {
   y: number;
   readonly draft: boolean;
   readonly pages: PDFPage[];
+  /** Embedded app icon for the header; null falls back to the vector mark. */
+  readonly logo: PDFImage | null;
+  /** Project name shown in the continuation-page running header. */
+  readonly projectName: string;
 }
 
 function newPage(state: DrawState): void {
@@ -92,6 +118,49 @@ function newPage(state: DrawState): void {
   state.y = PAGE_H - MARGIN;
   // Draft marking on every page of an incomplete estimate (§9.2).
   if (state.draft) drawDraftBanner(state);
+  // Running header on continuation pages, inside the top margin — the
+  // content area and the pagination are unchanged.
+  if (state.pages.length > 1) drawRunningHeader(state);
+}
+
+const RUN_SIZE = 8;
+
+/**
+ * Slim continuation-page header: project name + vector mark, inside the top
+ * margin. Content on those pages starts at baseline PAGE_H−MARGIN (13 pt
+ * room titles reach up to ≈ PAGE_H−37), so everything here stays above
+ * PAGE_H−36 and the content area is untouched.
+ */
+function drawRunningHeader(state: DrawState): void {
+  state.drawnRegular.add(state.projectName);
+  state.page.drawText(state.projectName, {
+    x: MARGIN,
+    y: PAGE_H - 26,
+    size: RUN_SIZE,
+    font: state.font,
+    color: muted,
+  });
+  state.page.drawLine({
+    start: { x: MARGIN, y: PAGE_H - 34 },
+    end: { x: PAGE_W - MARGIN, y: PAGE_H - 34 },
+    thickness: 0.5,
+    color: gold,
+  });
+  drawLogoMark(state, state.page, PAGE_W - MARGIN - 12, PAGE_H - 32, 12);
+}
+
+/**
+ * The header logo: the embedded app icon, or a drawn navy/gold mark when
+ * the bitmap is unavailable (decorative element, never a failure).
+ */
+function drawLogoMark(state: DrawState, page: PDFPage, x: number, y: number, size: number): void {
+  if (state.logo !== null) {
+    page.drawImage(state.logo, { x, y, width: size, height: size });
+    return;
+  }
+  page.drawRectangle({ x, y, width: size, height: size, color: navy });
+  const inset = size * 0.25;
+  page.drawRectangle({ x: x + inset, y: y + inset, width: size - 2 * inset, height: size - 2 * inset, color: gold });
 }
 
 function need(state: DrawState, height: number): void {
@@ -226,14 +295,16 @@ function attachToUnicode(state: DrawState): void {
  * Renders the document and returns the serialized PDF bytes.
  * Pure with respect to its input: same data → same bytes.
  */
-export async function renderEstimatePdf(data: PdfEstimateData, fonts?: PdfFonts): Promise<Uint8Array> {
+export async function renderEstimatePdf(data: PdfEstimateData, fonts?: PdfFonts, logo?: Uint8Array): Promise<Uint8Array> {
   const fontBytes = fonts ?? (await loadDefaultFonts());
+  const logoBytes = logo !== undefined ? logo : await loadDefaultLogo();
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(t("doc.typeEstimate"));
   doc.setProducer("SmetaMaster");
   const font = await doc.embedFont(fontBytes.regular, { subset: true });
   const bold = await doc.embedFont(fontBytes.bold, { subset: true });
+  const embeddedLogo = logoBytes === null ? null : await doc.embedPng(logoBytes);
   const fontkitRegular = fontkit.create(fontBytes.regular);
   const fontkitBold = fontkit.create(fontBytes.bold);
 
@@ -249,11 +320,15 @@ export async function renderEstimatePdf(data: PdfEstimateData, fonts?: PdfFonts)
     y: 0,
     draft: data.draft,
     pages: [],
+    logo: embeddedLogo,
+    projectName: data.project.name,
   };
   newPage(state);
 
-  // Header block.
-  draw(state, t("doc.typeEstimate"), { size: 20, bold: true, color: accent });
+  // Header block (v7 stage D): navy title, app logo top-right, gold rule
+  // under the block. Same line flow as before — the pagination is unchanged.
+  drawLogoMark(state, state.page, PAGE_W - MARGIN - 32, PAGE_H - MARGIN - 8, 32);
+  draw(state, t("doc.typeEstimate"), { size: 20, bold: true, color: navy });
   state.y -= 18;
 
   const headerLines: [string | null, boolean][] = [
@@ -271,11 +346,18 @@ export async function renderEstimatePdf(data: PdfEstimateData, fonts?: PdfFonts)
   }
   draw(state, data.documentDate, { size: 10, color: muted });
   state.y -= 10;
+  // Gold accent closing the header block (drawn, consumes no line height).
+  state.page.drawLine({
+    start: { x: MARGIN, y: state.y + 2 },
+    end: { x: PAGE_W - MARGIN, y: state.y + 2 },
+    thickness: 1.5,
+    color: gold,
+  });
 
   // Rooms → works → grouped lines (F-08).
   for (const room of data.rooms) {
     need(state, LINE * 3);
-    draw(state, room.roomName, { size: 13, bold: true, color: accent });
+    draw(state, room.roomName, { size: 13, bold: true, color: navy });
     state.y -= LINE + 2;
 
     for (const work of room.works) {
@@ -369,10 +451,26 @@ export async function renderEstimatePdf(data: PdfEstimateData, fonts?: PdfFonts)
     }
   }
 
-  // Page numbers after pagination is known.
+  // Page numbers after pagination is known. The footer carries the date on
+  // the left and the page label on the right, over a gold hairline.
   state.pages.forEach((page, i) => {
     const label = t("doc.pageOf", { page: i + 1, pages: state.pages.length });
+    const footer = `SmetaMaster · ${data.documentDate}`;
     state.drawnRegular.add(label);
+    state.drawnRegular.add(footer);
+    page.drawLine({
+      start: { x: MARGIN, y: 50 },
+      end: { x: PAGE_W - MARGIN, y: 50 },
+      thickness: 0.75,
+      color: goldStrong,
+    });
+    page.drawText(footer, {
+      x: MARGIN,
+      y: 36,
+      size: 8,
+      font,
+      color: muted,
+    });
     page.drawText(label, {
       x: PAGE_W - MARGIN - font.widthOfTextAtSize(label, 8),
       y: 36,
