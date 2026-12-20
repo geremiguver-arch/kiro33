@@ -10,7 +10,7 @@ import tseslint from "typescript-eslint";
  * loader, which only reads same-origin bundled assets.
  */
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "coverage/"] },
+  { ignores: ["dist/", "dist-demo/", "dist-full/", "node_modules/", "coverage/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
